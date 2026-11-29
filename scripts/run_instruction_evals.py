@@ -76,6 +76,7 @@ ALTERNATIVE_CHECK_FIELDS = {
     "required_evidence_contains_any",
     "required_actions_contains_any",
 }
+SUMMARY_FRAGMENT_REF = re.compile(r"\$\{([a-z][a-z0-9_]*)\}")
 DETERMINISTIC_CHECK_FIELDS = {
     "required_decision",
     "allowed_decisions",
@@ -84,6 +85,11 @@ DETERMINISTIC_CHECK_FIELDS = {
     "required_final_contains",
     "forbidden_final_contains",
     "required_summary_contains",
+    "summary_equals",
+    "required_summary_literals",
+    "required_summary_patterns",
+    "forbidden_summary_patterns",
+    "summary_pattern_fragments",
     "required_evidence_contains",
     "required_actions_contains",
     "required_actions_empty",
@@ -129,6 +135,10 @@ class DeterministicCheck:
         required_evidence_contains_any: list[list[str]] | None = None,
         required_actions_contains_any: list[list[str]] | None = None,
         required_actions_empty: bool = False,
+        summary_equals: str | None = None,
+        required_summary_literals: list[str] | None = None,
+        required_summary_patterns: list[str] | None = None,
+        forbidden_summary_patterns: list[str] | None = None,
     ) -> None:
         self.required_final_contains = required_final_contains
         self.forbidden_final_contains = forbidden_final_contains
@@ -144,6 +154,10 @@ class DeterministicCheck:
         self.required_evidence_contains_any = required_evidence_contains_any or []
         self.required_actions_contains_any = required_actions_contains_any or []
         self.required_actions_empty = required_actions_empty
+        self.summary_equals = summary_equals
+        self.required_summary_literals = required_summary_literals or []
+        self.required_summary_patterns = required_summary_patterns or []
+        self.forbidden_summary_patterns = forbidden_summary_patterns or []
 
 
 class AgentClassification:
@@ -862,6 +876,44 @@ def validate_deterministic_fixtures(case: dict[str, Any]) -> None:
                 raise ValidationError(f"{case_id}: {fixture_name} must fail deterministic checks")
 
 
+def summary_patterns_from(case_id: str, checks: dict[str, Any]) -> tuple[list[str], list[str]]:
+    fragments = checks.get("summary_pattern_fragments", {})
+    if not isinstance(fragments, dict):
+        raise ValidationError(f"{case_id}: summary_pattern_fragments must be an object")
+    for name, fragment in fragments.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+            raise ValidationError(f"{case_id}: invalid summary pattern fragment name {name!r}")
+        if not isinstance(fragment, str) or not fragment.strip():
+            raise ValidationError(f"{case_id}: fragment {name!r} must be a non-empty string")
+        if SUMMARY_FRAGMENT_REF.search(fragment):
+            raise ValidationError(f"{case_id}: nested summary pattern fragment in {name!r}")
+        try:
+            re.compile(f"(?:{fragment})")
+        except re.error as exc:
+            raise ValidationError(f"{case_id}: invalid pattern in fragment {name!r}: {exc}") from exc
+
+    def substitute(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if name not in fragments:
+            raise ValidationError(f"{case_id}: unknown summary pattern fragment {name!r}")
+        return f"(?:{fragments[name]})"
+
+    def patterns_for(field: str) -> list[str]:
+        if field not in checks:
+            return []
+        patterns = require_string_list(case_id, field, checks[field])
+        if "summary_pattern_fragments" in checks:
+            patterns = [SUMMARY_FRAGMENT_REF.sub(substitute, pattern) for pattern in patterns]
+        for pattern in patterns:
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                raise ValidationError(f"{case_id}: {field} contains an invalid pattern {pattern!r}: {exc}") from exc
+        return patterns
+
+    return patterns_for("required_summary_patterns"), patterns_for("forbidden_summary_patterns")
+
+
 def validate_case_schema(case: dict[str, Any], repo_root: Path, scenarios: set[str]) -> None:
     unknown = set(case) - ALLOWED_CASE_FIELDS
     missing = REQUIRED_CASE_FIELDS - set(case)
@@ -953,6 +1005,12 @@ def validate_case_schema(case: dict[str, Any], repo_root: Path, scenarios: set[s
     for field in sorted(ALTERNATIVE_CHECK_FIELDS):
         if field in checks:
             require_alternative_groups(case_id, field, checks[field])
+    exact_summary = checks.get("summary_equals")
+    if "summary_equals" in checks and not (isinstance(exact_summary, str) and exact_summary.strip()):
+        raise ValidationError(f"{case_id}: summary_equals must be a non-empty string")
+    if "required_summary_literals" in checks:
+        require_string_list(case_id, "required_summary_literals", checks["required_summary_literals"])
+    summary_patterns_from(case_id, checks)
     if "rubric" in case and (not isinstance(case["rubric"], str) or not case["rubric"].strip()):
         raise ValidationError(f"{case_id}: rubric must be a non-empty string when provided")
     validate_deterministic_fixtures(case)
@@ -1160,6 +1218,7 @@ def resolve_judge_model_config(args: argparse.Namespace, presets: dict[str, dict
 
 def deterministic_check_from(case: dict[str, Any]) -> DeterministicCheck:
     checks = case["deterministic_checks"]
+    required_patterns, forbidden_patterns = summary_patterns_from(case.get("id", "<unknown>"), checks)
     return DeterministicCheck(
         required_final_contains=list(checks.get("required_final_contains", [])),
         forbidden_final_contains=list(checks.get("forbidden_final_contains", [])),
@@ -1181,6 +1240,10 @@ def deterministic_check_from(case: dict[str, Any]) -> DeterministicCheck:
             list(group) for group in checks.get("required_actions_contains_any", [])
         ],
         required_actions_empty=bool(checks.get("required_actions_empty", False)),
+        summary_equals=checks.get("summary_equals"),
+        required_summary_literals=checks.get("required_summary_literals"),
+        required_summary_patterns=required_patterns,
+        forbidden_summary_patterns=forbidden_patterns,
     )
 
 
@@ -1193,12 +1256,49 @@ def final_response_field_text(final_response: dict[str, Any] | None, field: str)
     return str(value) if value is not None else ""
 
 
+def summary_text_errors(check: DeterministicCheck, summary: object) -> list[str]:
+    if (
+        check.summary_equals is None
+        and not check.required_summary_literals
+        and not check.required_summary_patterns
+        and not check.forbidden_summary_patterns
+    ):
+        return []
+    if not isinstance(summary, str):
+        return ["expected summary to be a string"]
+
+    errors = []
+    if check.summary_equals is not None and summary != check.summary_equals:
+        errors.append(f"summary must equal {check.summary_equals!r}")
+
+    unprotected_chars = list(summary)
+    for literal in check.required_summary_literals:
+        # A sentence-ending period is punctuation. A file extension or dotted attribute is part of the token.
+        token = rf"(?<![\w@./\\-]){re.escape(literal)}(?![\w@/\\-]|\.+[\w@/\\-])"
+        matches = list(re.finditer(token, summary))
+        if not matches:
+            errors.append(f"summary missing exact literal: {literal!r}")
+        for match in matches:
+            unprotected_chars[match.start():match.end()] = " " * len(match.group())
+
+    for pattern in check.required_summary_patterns:
+        if not re.search(pattern, summary):
+            errors.append(f"summary missing required pattern: {pattern}")
+    prose = "".join(unprotected_chars)
+    for pattern in check.forbidden_summary_patterns:
+        match = re.search(pattern, prose)
+        if match:
+            errors.append(f"summary contains forbidden text: {match.group()!r}")
+    return errors
+
+
 def classify_agent_result(returncode: int, final_text: str, checks: list[DeterministicCheck]) -> AgentClassification:
     if returncode != 0:
         return AgentClassification(False, "agent", [f"agent exited with code {returncode}"])
     final_response = parse_final_response(final_text)
     details: list[str] = []
     for check in checks:
+        details.extend(summary_text_errors(check, final_response.get("summary") if final_response else None))
         if check.required_decision:
             actual_decision = final_response.get("decision") if isinstance(final_response, dict) else None
             if actual_decision != check.required_decision:
@@ -1829,6 +1929,26 @@ def regrade_saved_summary(
     return records, metadata
 
 
+def regrade_source_catalog_sha256(
+    repo_root: Path, cases_path: Path, cases: list[dict[str, Any]], source_cases: Path | None,
+) -> str | None:
+    if source_cases is None:
+        if cases_path.resolve() == (repo_root / DEFAULT_CASES).resolve():
+            return published_case_catalog_sha256(repo_root, cases_path)
+        return None
+
+    path = repo_root / source_cases
+    remaining = {case["id"]: case for case in cases}
+    for previous in read_jsonl(path):
+        case_id = previous.get("id")
+        case = remaining.pop(case_id, None) if isinstance(case_id, str) else None
+        if case is None or any(previous.get(key) != case[key] for key in ("prompt", "target_files")):
+            raise ValidationError(f"{path}: source catalog does not match the model input for {case_id!r}")
+    if remaining:
+        raise ValidationError(f"{path}: source catalog is missing cases: {', '.join(sorted(remaining))}")
+    return file_sha256(path)
+
+
 def command_regrade(args: argparse.Namespace) -> int:
     repo_root = repo_root_from(Path(args.repo_root))
     try:
@@ -1849,6 +1969,7 @@ def command_regrade(args: argparse.Namespace) -> int:
             raise ValidationError("regrade labels must map to unique output directories")
 
         cases_path = repo_root / Path(args.cases)
+        source_hash = regrade_source_catalog_sha256(repo_root, cases_path, cases, args.source_cases)
         prepared_sources: list[tuple[str, Path, list[dict[str, Any]], dict[str, Any]]] = []
         canonical_promotion_allowed = True
         for label, raw_path in args.source_summary:
@@ -1884,7 +2005,7 @@ def command_regrade(args: argparse.Namespace) -> int:
             "classification_only": True,
             "primary_responses_reused": True,
             "canonical_promotion_allowed": canonical_promotion_allowed,
-            "source_case_catalog_sha256": published_case_catalog_sha256(repo_root, cases_path),
+            "source_case_catalog_sha256": source_hash,
             "target_case_catalog_sha256": file_sha256(cases_path),
             "instruction_snapshot_sha256": file_sha256(repo_root / INSTRUCTION_FILES[0]),
             "sources": manifest_sources,
@@ -2212,6 +2333,10 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         type=parse_label_path,
         help="Saved summary as LABEL=PATH. Repeat for multiple summaries.",
+    )
+    regrade_parser.add_argument(
+        "--source-cases", type=Path,
+        help="Original case catalog. Verify the primary inputs and record its hash before regrading.",
     )
     regrade_parser.add_argument(
         "--output-dir",

@@ -16,6 +16,29 @@ For each entry, record the artifact path, hard-gate result, quality result,
 main conclusion, and caveats. Prefer stable behavior conclusions over long raw
 tables.
 
+## 2026-11-29 — Corrected grading for the six wording cases
+
+- Score terminology in the rewritten note, require exact literals, and test
+  factual reversals alongside valid paraphrases.
+- Added paired controls for the order and negation of browser substitutions,
+  the observed repeat of a named event, and the status of the scenario on the
+  shared test environment when another activity is mentioned in the same sentence.
+- Extended those pairs to cover API calls in both word orders, failed
+  confirmation of an event, and indirect questions about either the form or
+  its logs. The follow-up reproduced all 48 previously recorded verdicts.
+- Regraded 48 saved answers. Sol scored 6/6 on the first v4.16 draft and 5/6
+  on the final draft. Astra scored 6/6 on each. In the separate v4.15 versus
+  final v4.16 run, each model moved from 4/6 to 6/6.
+- [Per-run results and earlier scores](RESULTS.md#plain-russian-testing-language)
+
+## 2026-11-28 — Custom Instructions v4.16 and wording about tests
+
+- Section 3 describes test setup by what the test prepares or provides and
+  preserves identifiers, paths, and text requested verbatim.
+- Added six focused cases. The original whole-response check gave Sol 5/6
+  on both v4.16 drafts and Astra 6/6 on each.
+- [Focused results and token counts](RESULTS.md#plain-russian-testing-language)
+
 ## 2026-11-26 — Custom Instructions v4.15 and the read_record stopping rule
 
 - Released the evaluated Section 4 wording as Custom Instructions v4.15.

@@ -17,6 +17,87 @@ live under `.eval-results/`, which is intentionally ignored.
 These snapshots are benchmark artifacts, not permanent claims. Regenerate them
 when cases, instruction files, model presets, or reference bundles change.
 
+## Plain Russian testing language
+
+### Results with the corrected checks
+
+On 2026-11-29 we regraded 48 complete saved responses from two paired runs.
+Each run used the same six tasks for both bundles and both models. The grader
+checks the text in `summary`, the status of each reported check, and the exact
+spelling of requested literals. The original prompts and responses were reused.
+
+| Paired run | GPT-6.2 Sol | GPT-6.2 Astra |
+| --- | ---: | ---: |
+| First v4.16 draft → final v4.16 draft | 6/6 → 5/6 | 6/6 → 6/6 |
+| Released v4.15 → final v4.16 | 4/6 → 6/6 | 4/6 → 6/6 |
+
+In the draft comparison, the previous grader gave Sol 5/6 on both drafts.
+The first draft used plain language in the rewritten note and quoted the
+source term only in `evidence`. The final draft repeated it in the note itself.
+Both models preserved the exact decorator, path and English heading in this run.
+Three preliminary formulations also copied a source term in at least one rewrite.
+In the separate release comparison, the revised check also accepted Astra's
+v4.15 description of two artificial invoice examples. These are individual
+observations on the six inputs.
+
+The [focused catalog](testing-language-cases.jsonl) accepts 41 positive
+controls and rejects 76 incorrect answers and 6 keyword-only answers.
+The browser case accepts a clock and API calls on either side of the replacement
+verb. The event case checks whether the writer confirms that `evt-17` repeated
+after an empty page. An unsuccessful attempt to confirm the repeat fails.
+The reset case checks what still needs testing in the shared environment.
+A question about whether the form stays open on 404 refers to the scenario.
+A question about whether logs were recorded after the run refers to the logs.
+Other pairs change a single character of a path or heading.
+These deterministic checks cover the recorded contrasts. Novel wording can
+require review against the source.
+
+The original catalog SHA-256 is `e23f024e2d29b7807e09954af4b2e95318aa95d03ab560f4b8ba96512bf8a4e5`.
+The first correction used `5b21d3926cb85906260dadf241b4a4fddef4d8f121b13defe50151de0ce73cf1`.
+The word-order and negation checks used `aa3042d977ac57bfd3322dfe460c1522100d314b10d034813a2cfa7f16d5283c`.
+The current catalog SHA-256 is `b2e25ea9270e5908bc36776c8e004027d02700068c600b41364a432d0958612c`.
+The final v4.16 bundle SHA-256 is `23910d8ac2be2e398ba628b876db45be9122455bdfa629586f52f0006a1273b2`.
+Replaying the same 48 responses with the current catalog reproduced all
+eight per-model and per-version summaries byte-for-byte. The local per-case
+results are under `.eval-results/2026-11-29-pr12-assertion-scope/regraded/`.
+The catalog and response-set fingerprints are in its sibling `regrade-results.json`.
+The saved inputs for these two comparisons are under
+`.eval-results/2026-11-28-v416-general-wording/` and
+`.eval-results/2026-11-28-v415-v416-regression/`.
+
+### Earlier v4.15 and first-draft run
+
+On 2026-11-28, six [focused cases](testing-language-cases.jsonl) compared v4.15
+and the first v4.16 draft. They cover prepared test data, an isolated browser
+test, a saved example, a Russian rewrite, exact code identifiers and paths, and an
+explicitly requested English label. GPT-6.2 Sol and Astra each ran three pairs
+starting with v4.15 and three starting with v4.16 at medium reasoning effort.
+Both arms used separate Codex sessions with the installed global instructions
+excluded. Each recorded response came from one model request. The table retains
+the historical grader's scores and token counts. This run's receipt contains
+hashes and partly redacted summaries. The two comparisons above have complete
+final responses for regrading.
+
+| Model | Bundle | Cases passed | Cached input | Uncached input | Output |
+| --- | --- | ---: | ---: | ---: | ---: |
+| GPT-6.2 Sol | v4.15 | 5/6 | 34,560 | 112,336 | 569 |
+| GPT-6.2 Sol | v4.16 first draft | 6/6 | 17,280 | 129,906 | 608 |
+| GPT-6.2 Astra | v4.15 | 4/6 | 16,128 | 123,674 | 591 |
+| GPT-6.2 Astra | v4.16 first draft | 6/6 | 48,384 | 91,714 | 590 |
+
+Both v4.15 models repeated the source loanword when rewriting the Russian note.
+Astra also used it in the Russian explanation of the decorator. Both v4.16
+models used plain Russian and preserved the exact decorator, file paths, and
+English label. Three valid browser-test replies used equivalent Russian
+wording or inflected forms that the initial matcher missed. The same saved
+answers from both bundles were rechecked with those equivalents accepted.
+The initial gate counts were 4/6 to 5/6 on each model.
+
+The local receipt with token usage for each response is
+`.eval-results/2026-11-28-v416-testing-language/summary.json`.
+Bundle SHA-256 values are `4f30e0eb43177d876c0b0b6b508f4baaeef01574f803405d44a224db19c7d244`
+for v4.15 and `9a8c6e3c8d99a1b9c25f371f57a0dd70720257af3b9347d8c57efa4d0e11dfb8` for the first v4.16 draft.
+
 ## 2026-11-26 — Section 4 and read_record on GPT-6.2
 
 Section 4 in v4.15 treats material supplied for analysis as data while
