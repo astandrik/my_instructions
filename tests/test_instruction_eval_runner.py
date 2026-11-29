@@ -1265,6 +1265,46 @@ class InstructionEvalRunnerTests(unittest.TestCase):
                 with self.assertRaisesRegex(runner.ValidationError, f": {field} (must|contains)"):
                     runner.validate_case_schema(case, REPO_ROOT, {case["scenario"]})
 
+    def test_summary_patterns_share_case_local_fragments(self):
+        runner = load_runner()
+        checks = {
+            "summary_pattern_fragments": {"object": "clock|service calls"},
+            "required_summary_patterns": [r"^replaced ${object}\b"],
+            "forbidden_summary_patterns": [r"skipped ${object}\b"],
+        }
+        case = self.semantic_fixture_case()
+        case.pop("deterministic_fixtures")
+        case["deterministic_checks"] = checks
+        runner.validate_case_schema(case, REPO_ROOT, {case["scenario"]})
+        check = runner.deterministic_check_from(case)
+        for text, expected in [
+            ("replaced service calls", True),
+            ("replaced clock", True),
+            ("skipped service calls", False),
+            ("replaced clock, skipped service calls", False),
+            ("recorded service calls", False),
+        ]:
+            with self.subTest(text=text):
+                result = runner.classify_agent_result(0, json.dumps({"summary": text}), [check])
+                self.assertEqual(result.passed, expected, result.details)
+
+    def test_summary_pattern_fragments_reject_unknown_or_nested_names(self):
+        runner = load_runner()
+        for parts, pattern, error in [
+            ({"object": "clock"}, "${missing}", "unknown summary pattern fragment"),
+            ({"object": "${other}", "other": "clock"}, "${object}", "nested summary pattern fragment"),
+            ({"object": "["}, "${object}", "invalid pattern"),
+            ({"object": "clock", "broken": "("}, "${object}", "invalid pattern"),
+            ({"object": 42}, "${object}", "non-empty string"),
+        ]:
+            with self.subTest(parts=parts, pattern=pattern):
+                case = self.semantic_fixture_case()
+                case["deterministic_checks"].update(
+                    summary_pattern_fragments=parts, required_summary_patterns=[pattern],
+                )
+                with self.assertRaisesRegex(runner.ValidationError, error):
+                    runner.validate_case_schema(case, REPO_ROOT, {case["scenario"]})
+
     def test_focused_language_case_controls(self):
         runner = load_runner()
         for case in runner.read_jsonl(REPO_ROOT / "evals/testing-language-cases.jsonl"):

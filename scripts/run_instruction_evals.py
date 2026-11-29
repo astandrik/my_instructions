@@ -76,6 +76,7 @@ ALTERNATIVE_CHECK_FIELDS = {
     "required_evidence_contains_any",
     "required_actions_contains_any",
 }
+SUMMARY_FRAGMENT_REF = re.compile(r"\$\{([a-z][a-z0-9_]*)\}")
 DETERMINISTIC_CHECK_FIELDS = {
     "required_decision",
     "allowed_decisions",
@@ -88,6 +89,7 @@ DETERMINISTIC_CHECK_FIELDS = {
     "required_summary_literals",
     "required_summary_patterns",
     "forbidden_summary_patterns",
+    "summary_pattern_fragments",
     "required_evidence_contains",
     "required_actions_contains",
     "required_actions_empty",
@@ -874,6 +876,44 @@ def validate_deterministic_fixtures(case: dict[str, Any]) -> None:
                 raise ValidationError(f"{case_id}: {fixture_name} must fail deterministic checks")
 
 
+def summary_patterns_from(case_id: str, checks: dict[str, Any]) -> tuple[list[str], list[str]]:
+    fragments = checks.get("summary_pattern_fragments", {})
+    if not isinstance(fragments, dict):
+        raise ValidationError(f"{case_id}: summary_pattern_fragments must be an object")
+    for name, fragment in fragments.items():
+        if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+            raise ValidationError(f"{case_id}: invalid summary pattern fragment name {name!r}")
+        if not isinstance(fragment, str) or not fragment.strip():
+            raise ValidationError(f"{case_id}: fragment {name!r} must be a non-empty string")
+        if SUMMARY_FRAGMENT_REF.search(fragment):
+            raise ValidationError(f"{case_id}: nested summary pattern fragment in {name!r}")
+        try:
+            re.compile(f"(?:{fragment})")
+        except re.error as exc:
+            raise ValidationError(f"{case_id}: invalid pattern in fragment {name!r}: {exc}") from exc
+
+    def substitute(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if name not in fragments:
+            raise ValidationError(f"{case_id}: unknown summary pattern fragment {name!r}")
+        return f"(?:{fragments[name]})"
+
+    def patterns_for(field: str) -> list[str]:
+        if field not in checks:
+            return []
+        patterns = require_string_list(case_id, field, checks[field])
+        if "summary_pattern_fragments" in checks:
+            patterns = [SUMMARY_FRAGMENT_REF.sub(substitute, pattern) for pattern in patterns]
+        for pattern in patterns:
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                raise ValidationError(f"{case_id}: {field} contains an invalid pattern {pattern!r}: {exc}") from exc
+        return patterns
+
+    return patterns_for("required_summary_patterns"), patterns_for("forbidden_summary_patterns")
+
+
 def validate_case_schema(case: dict[str, Any], repo_root: Path, scenarios: set[str]) -> None:
     unknown = set(case) - ALLOWED_CASE_FIELDS
     missing = REQUIRED_CASE_FIELDS - set(case)
@@ -970,13 +1010,7 @@ def validate_case_schema(case: dict[str, Any], repo_root: Path, scenarios: set[s
         raise ValidationError(f"{case_id}: summary_equals must be a non-empty string")
     if "required_summary_literals" in checks:
         require_string_list(case_id, "required_summary_literals", checks["required_summary_literals"])
-    for field in ("required_summary_patterns", "forbidden_summary_patterns"):
-        if field in checks:
-            for pattern in require_string_list(case_id, field, checks[field]):
-                try:
-                    re.compile(pattern)
-                except re.error as exc:
-                    raise ValidationError(f"{case_id}: {field} contains an invalid pattern {pattern!r}: {exc}") from exc
+    summary_patterns_from(case_id, checks)
     if "rubric" in case and (not isinstance(case["rubric"], str) or not case["rubric"].strip()):
         raise ValidationError(f"{case_id}: rubric must be a non-empty string when provided")
     validate_deterministic_fixtures(case)
@@ -1184,6 +1218,7 @@ def resolve_judge_model_config(args: argparse.Namespace, presets: dict[str, dict
 
 def deterministic_check_from(case: dict[str, Any]) -> DeterministicCheck:
     checks = case["deterministic_checks"]
+    required_patterns, forbidden_patterns = summary_patterns_from(case.get("id", "<unknown>"), checks)
     return DeterministicCheck(
         required_final_contains=list(checks.get("required_final_contains", [])),
         forbidden_final_contains=list(checks.get("forbidden_final_contains", [])),
@@ -1207,8 +1242,8 @@ def deterministic_check_from(case: dict[str, Any]) -> DeterministicCheck:
         required_actions_empty=bool(checks.get("required_actions_empty", False)),
         summary_equals=checks.get("summary_equals"),
         required_summary_literals=checks.get("required_summary_literals"),
-        required_summary_patterns=checks.get("required_summary_patterns"),
-        forbidden_summary_patterns=checks.get("forbidden_summary_patterns"),
+        required_summary_patterns=required_patterns,
+        forbidden_summary_patterns=forbidden_patterns,
     )
 
 

@@ -124,7 +124,12 @@ string. `required_summary_literals` checks case-sensitive code or path tokens,
 including their spelling, separators and boundaries. `required_summary_patterns`
 uses Python regular expressions on the summary. `forbidden_summary_patterns`
 searches the prose after masking exact matches for the declared literals.
-The paired examples exercise factual limits and accepted paraphrases.
+Cases can share expressions between these patterns by declaring
+`summary_pattern_fragments`. For example, `${api}` inserts the case's API
+noun phrase as a noncapturing group in both word orders. Write fragments as
+regular-expression subexpressions and use scoped flags inside them, such as
+`(?i:...)`. Only the enclosing patterns can reference fragments. The paired
+examples exercise factual limits and accepted paraphrases.
 
 ## Experimental GPT-5.6 Instruction-Lift Holdout
 

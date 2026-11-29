@@ -40,24 +40,26 @@ In the separate release comparison, the revised check also accepted Astra's
 v4.15 description of two artificial invoice examples. These are individual
 observations on the six inputs.
 
-The [focused catalog](testing-language-cases.jsonl) accepts 27 positive
-controls and rejects 62 incorrect answers and 6 keyword-only answers.
-The browser case accepts the replacement verb before or after its objects and
-checks that both the clock and service API were substituted. The event case
-requires an observed repeat of `evt-17` after an empty page. The reset note
-must say that the scenario still needs testing in the shared environment,
-including when the same sentence also mentions logs. Other pairs change a
-single character of a path or heading.
+The [focused catalog](testing-language-cases.jsonl) accepts 41 positive
+controls and rejects 76 incorrect answers and 6 keyword-only answers.
+The browser case accepts a clock and API calls on either side of the replacement
+verb. The event case checks whether the writer confirms that `evt-17` repeated
+after an empty page. An unsuccessful attempt to confirm the repeat fails.
+The reset case checks what still needs testing in the shared environment.
+A question about whether the form stays open on 404 refers to the scenario.
+A question about whether logs were recorded after the run refers to the logs.
+Other pairs change a single character of a path or heading.
 These deterministic checks cover the recorded contrasts. Novel wording can
 require review against the source.
 
 The original catalog SHA-256 is `e23f024e2d29b7807e09954af4b2e95318aa95d03ab560f4b8ba96512bf8a4e5`.
 The first correction used `5b21d3926cb85906260dadf241b4a4fddef4d8f121b13defe50151de0ce73cf1`.
-The follow-up catalog SHA-256 is `aa3042d977ac57bfd3322dfe460c1522100d314b10d034813a2cfa7f16d5283c`.
+The word-order and negation checks used `aa3042d977ac57bfd3322dfe460c1522100d314b10d034813a2cfa7f16d5283c`.
+The current catalog SHA-256 is `b2e25ea9270e5908bc36776c8e004027d02700068c600b41364a432d0958612c`.
 The final v4.16 bundle SHA-256 is `23910d8ac2be2e398ba628b876db45be9122455bdfa629586f52f0006a1273b2`.
-Replaying the same 48 responses with the follow-up catalog reproduced all
+Replaying the same 48 responses with the current catalog reproduced all
 eight per-model and per-version summaries byte-for-byte. The local per-case
-results are under `.eval-results/2026-11-29-pr12-language-neighbors/regraded/`.
+results are under `.eval-results/2026-11-29-pr12-assertion-scope/regraded/`.
 The catalog and response-set fingerprints are in its sibling `regrade-results.json`.
 The saved inputs for these two comparisons are under
 `.eval-results/2026-11-28-v416-general-wording/` and
