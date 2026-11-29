@@ -20,6 +20,9 @@ tables.
 
 - Score terminology in the rewritten note, require exact literals, and test
   factual reversals alongside valid paraphrases.
+- Added paired controls for the order and negation of browser substitutions,
+  the observed repeat of a named event, and the status of the scenario on the
+  shared test environment when another activity is mentioned in the same sentence.
 - Regraded 48 saved answers. Sol scored 6/6 on the first v4.16 draft and 5/6
   on the final draft. Astra scored 6/6 on each. In the separate v4.15 versus
   final v4.16 run, each model moved from 4/6 to 6/6.

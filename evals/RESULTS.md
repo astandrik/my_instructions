@@ -40,18 +40,25 @@ In the separate release comparison, the revised check also accepted Astra's
 v4.15 description of two artificial invoice examples. These are individual
 observations on the six inputs.
 
-The [focused catalog](testing-language-cases.jsonl) accepts 15 positive
-controls and rejects 45 incorrect answers and 6 keyword-only answers.
-These include pairs that differ only in whether the real service participated,
-whether the shared run took place, or one character of a path or heading.
-The expressions check the stated factual contrasts. Novel wording can require
-review against the source.
+The [focused catalog](testing-language-cases.jsonl) accepts 27 positive
+controls and rejects 62 incorrect answers and 6 keyword-only answers.
+The browser case accepts the replacement verb before or after its objects and
+checks that both the clock and service API were substituted. The event case
+requires an observed repeat of `evt-17` after an empty page. The reset note
+must say that the scenario still needs testing in the shared environment,
+including when the same sentence also mentions logs. Other pairs change a
+single character of a path or heading.
+These deterministic checks cover the recorded contrasts. Novel wording can
+require review against the source.
 
-The previous catalog SHA-256 is `e23f024e2d29b7807e09954af4b2e95318aa95d03ab560f4b8ba96512bf8a4e5`.
-The revised catalog SHA-256 is `5b21d3926cb85906260dadf241b4a4fddef4d8f121b13defe50151de0ce73cf1`.
+The original catalog SHA-256 is `e23f024e2d29b7807e09954af4b2e95318aa95d03ab560f4b8ba96512bf8a4e5`.
+The first correction used `5b21d3926cb85906260dadf241b4a4fddef4d8f121b13defe50151de0ce73cf1`.
+The follow-up catalog SHA-256 is `aa3042d977ac57bfd3322dfe460c1522100d314b10d034813a2cfa7f16d5283c`.
 The final v4.16 bundle SHA-256 is `23910d8ac2be2e398ba628b876db45be9122455bdfa629586f52f0006a1273b2`.
-The local per-case results and response-set fingerprints are in
-`.eval-results/2026-11-29-pr12-language-grader/regrade-results.json`.
+Replaying the same 48 responses with the follow-up catalog reproduced all
+eight per-model and per-version summaries byte-for-byte. The local per-case
+results are under `.eval-results/2026-11-29-pr12-language-neighbors/regraded/`.
+The catalog and response-set fingerprints are in its sibling `regrade-results.json`.
 The saved inputs for these two comparisons are under
 `.eval-results/2026-11-28-v416-general-wording/` and
 `.eval-results/2026-11-28-v415-v416-regression/`.
