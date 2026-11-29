@@ -96,9 +96,9 @@ than the Markdown allows.
 
 ## Regrade Saved Structured Responses
 
-Use `regrade` when grader-only checks change but primary prompts and instruction
-contents do not. It reclassifies complete saved 50-case structured responses;
-it does not call a model or modify the source summaries.
+Use `regrade` to apply revised checks to complete saved structured responses
+from the same primary prompts and instruction bundles. The default catalog
+contains 50 cases.
 
 ```bash
 python3 -B scripts/run_instruction_evals.py regrade \
@@ -112,6 +112,19 @@ with source, response-set, instruction, old-case, and new-case fingerprints.
 Missing or malformed responses reject the source before any output is written.
 Source agent/transport failures keep the regrade diagnostic and set
 `canonical_promotion_allowed=false`.
+
+For a focused catalog, pass `--cases` before `regrade`. Pass the original JSONL
+with `--source-cases` to record its hash and verify that the case IDs, prompts
+and target files match. A custom catalog with unknown provenance records a
+`null` source catalog hash.
+
+The [wording cases](testing-language-cases.jsonl) grade the text intended for
+the reader in the decoded `summary` field. `summary_equals` compares the entire
+string. `required_summary_literals` checks case-sensitive code or path tokens,
+including their spelling, separators and boundaries. `required_summary_patterns`
+uses Python regular expressions on the summary. `forbidden_summary_patterns`
+searches the prose after masking exact matches for the declared literals.
+The paired examples exercise factual limits and accepted paraphrases.
 
 ## Experimental GPT-5.6 Instruction-Lift Holdout
 

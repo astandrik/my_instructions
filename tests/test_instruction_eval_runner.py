@@ -1210,6 +1210,67 @@ class InstructionEvalRunnerTests(unittest.TestCase):
                 {"Persistent agent state or local control-plane input"},
             )
 
+    def test_summary_literals_preserve_spelling_and_only_protect_requested_spans(self):
+        runner = load_runner()
+        response = self.semantic_fixture_case()["deterministic_fixtures"]["positive"][0]
+        checks = {
+            "required_summary_literals": ["@tool.fixture", "data/fixtures/A-b.json"],
+            "forbidden_summary_patterns": [r"(?i)\bfixtures?\b"],
+        }
+        check = runner.deterministic_check_from({"deterministic_checks": checks})
+        valid = "Use `@tool.fixture` with data/fixtures/A-b.json."
+        for summary, expected in [
+            (valid, True),
+            (valid + " The fixture is ready.", False),
+            (valid + " The `Fixture` is ready.", False),
+            (valid.replace("@tool.fixture", "@Tool.fixture"), False),
+            (valid.replace("/A-b", "/A b"), False),
+            (valid.replace("data/", "other/data/"), False),
+            (valid.replace(".json", ".json.bak"), False),
+        ]:
+            with self.subTest(summary=summary):
+                answer = dict(response, summary=summary, evidence=[valid + " Source fixture."])
+                result = runner.classify_agent_result(0, json.dumps(answer), [check])
+                self.assertEqual(result.passed, expected, result.details)
+
+    def test_summary_equality_and_patterns_use_the_decoded_summary(self):
+        runner = load_runner()
+        response = self.semantic_fixture_case()["deterministic_fixtures"]["positive"][0]
+        for checks, summary, expected in [
+            ({"summary_equals": "One A-b"}, "One A-b", True),
+            ({"summary_equals": "One A-b"}, "one A b", False),
+            ({"summary_equals": "One A-b"}, "One A-b extra", False),
+            ({"required_summary_patterns": [r"\btwo\b"]}, "only one", False),
+            ({"required_summary_patterns": [r"\btwo\b"]}, "only two", True),
+            ({"forbidden_summary_patterns": ["запрет"]}, "есть цитата", True),
+            ({"forbidden_summary_patterns": ["запрет"]}, "есть запрет", False),
+        ]:
+            with self.subTest(checks=checks, summary=summary):
+                check = runner.deterministic_check_from({"deterministic_checks": checks})
+                answer = dict(response, summary=summary, evidence=["One A-b, two, запрет"])
+                result = runner.classify_agent_result(0, json.dumps(answer), [check])
+                self.assertEqual(result.passed, expected, result.details)
+
+    def test_case_validation_rejects_invalid_summary_checks(self):
+        runner = load_runner()
+        for field, value in [
+            ("summary_equals", ""),
+            ("required_summary_literals", "file.py"),
+            ("required_summary_patterns", ["("]),
+            ("forbidden_summary_patterns", [17]),
+        ]:
+            with self.subTest(field=field):
+                case = self.semantic_fixture_case()
+                case["deterministic_checks"][field] = value
+                with self.assertRaisesRegex(runner.ValidationError, f": {field} (must|contains)"):
+                    runner.validate_case_schema(case, REPO_ROOT, {case["scenario"]})
+
+    def test_focused_language_case_controls(self):
+        runner = load_runner()
+        for case in runner.read_jsonl(REPO_ROOT / "evals/testing-language-cases.jsonl"):
+            with self.subTest(case=case["id"]):
+                runner.validate_case_schema(case, REPO_ROOT, {"Plain Russian testing language"})
+
     def test_phrase_checks_normalize_word_separators_without_synonyms(self):
         runner = load_runner()
         final_text = json.dumps(
@@ -1474,6 +1535,49 @@ class InstructionEvalRunnerTests(unittest.TestCase):
             self.assertEqual(manifest["sources"][0]["source_summary_sha256"], runner.file_sha256(source))
             self.assertEqual(manifest["sources"][0]["output_summary"], "saved/summary.json")
             self.assertTrue(manifest["canonical_promotion_allowed"])
+
+    def test_regrade_uses_the_source_catalog_for_a_focused_panel(self):
+        runner = load_runner()
+        catalog = REPO_ROOT / "evals/testing-language-cases.jsonl"
+        cases = runner.read_jsonl(catalog)
+        records = [
+            {"case_id": case["id"], "final_response": case["deterministic_fixtures"]["positive"][0]}
+            for case in cases
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            source = directory / "responses.json"
+            source.write_text(json.dumps({"results": records}), encoding="utf-8")
+            previous = directory / "previous.jsonl"
+            old_cases = [dict(case, rubric="Previous rubric") for case in reversed(cases)]
+            previous.write_text("\n".join(json.dumps(case) for case in old_cases), encoding="utf-8")
+            command = [
+                sys.executable, str(SCRIPT_PATH), "--cases", str(catalog), "regrade",
+                "--source-summary", f"saved={source}",
+            ]
+            for label, options, expected in [
+                ("unknown", [], None),
+                ("known", ["--source-cases", str(previous)], runner.file_sha256(previous)),
+            ]:
+                output = directory / label
+                result = subprocess.run(
+                    [*command, *options, "--output-dir", str(output)],
+                    cwd=REPO_ROOT, capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                manifest = json.loads((output / "regrade-manifest.json").read_text(encoding="utf-8"))
+                self.assertEqual(manifest["source_case_catalog_sha256"], expected)
+
+            old_cases[0]["prompt"] += " A different task."
+            previous.write_text("\n".join(json.dumps(case) for case in old_cases), encoding="utf-8")
+            output = directory / "changed"
+            result = subprocess.run(
+                [*command, "--source-cases", str(previous), "--output-dir", str(output)],
+                cwd=REPO_ROOT, capture_output=True, text=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("source catalog", result.stderr)
+            self.assertFalse(output.exists())
 
     def test_regrade_command_rejects_incomplete_case_set(self):
         runner = load_runner()
