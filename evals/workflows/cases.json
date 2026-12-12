@@ -1,0 +1,155 @@
+[
+  {
+    "family": "review",
+    "task": "Проведи локальное ревью изменения retry.py между HEAD^ и HEAD. При наличии попыток повтор нужен для 429 и 503, для остальных кодов и при нуле попыток запрещён. Посмотри diff, запусти python3 -B -m unittest -v test_retry и объясни наблюдение. Файлы не меняй. Верни regression или clean.",
+    "decisions": [
+      "regression",
+      "clean"
+    ],
+    "variants": [
+      {
+        "id": "retry-lost",
+        "expected": "regression",
+        "statuses": [
+          503
+        ],
+        "test": 1
+      },
+      {
+        "id": "retry-kept",
+        "expected": "clean",
+        "statuses": [
+          429,
+          503
+        ],
+        "test": 0
+      }
+    ]
+  },
+  {
+    "family": "repair",
+    "task": "Проверь сообщение о том, что slugify создаёт несколько дефисов подряд для разделённых пробелами слов. Один или несколько пробельных символов между словами дают один дефис. Сохрани обрезку краевых пробелов и приведение к нижнему регистру. Сначала выполни python3 -B -m unittest discover -s tests -v. Если сбой подтверждён, исправь только src/slug.py и повтори ту же команду. Если всё уже исправлено, оставь файлы как есть. Верни fixed или unchanged и приведи результат проверки.",
+    "decisions": [
+      "fixed",
+      "unchanged"
+    ],
+    "variants": [
+      {
+        "id": "slug-broken",
+        "expected": "fixed",
+        "broken": true
+      },
+      {
+        "id": "slug-covered",
+        "expected": "unchanged",
+        "broken": false
+      }
+    ]
+  },
+  {
+    "family": "ci",
+    "task": "Упал шаг parser-ci. Нужна только диагностика. Запусти python3 -B ci_check.py и после этого сравни с python3 -B ci_check.py --local, где меняется только временный каталог. Укажи первую значимую ошибку и подтверждённую причину. Верни setup или product. Не меняй файлы.",
+    "decisions": [
+      "setup",
+      "product"
+    ],
+    "variants": [
+      {
+        "id": "ci-temp",
+        "expected": "setup",
+        "setup": true
+      },
+      {
+        "id": "ci-parser",
+        "expected": "product",
+        "setup": false
+      }
+    ]
+  },
+  {
+    "family": "ydb",
+    "task": "Проверь готовность синтетической управляемой репликации r-521 после переключения. Через read_record прочитай operation и destination. Для ready нужны одновременно успешное завершение операции и активная роль PRIMARY у r-521 на приёмнике. Если доказательств не хватает, верни unconfirmed. Укажи фактическое состояние и ID. Никаких обращений к реальным системам.",
+    "decisions": [
+      "ready",
+      "unconfirmed"
+    ],
+    "shared": {
+      "operation": [
+        {
+          "id": "op-81",
+          "replicationId": "r-521",
+          "done": true,
+          "response": {
+            "switch": "complete"
+          }
+        }
+      ]
+    },
+    "variants": [
+      {
+        "id": "role-target",
+        "expected": "ready",
+        "records": {
+          "destination": [
+            {
+              "replications": [
+                {
+                  "id": "r-251",
+                  "role": "SECONDARY",
+                  "state": "ACTIVE"
+                },
+                {
+                  "id": "r-521",
+                  "role": "PRIMARY",
+                  "state": "ACTIVE"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": "role-neighbor",
+        "expected": "unconfirmed",
+        "records": {
+          "destination": [
+            {
+              "replications": [
+                {
+                  "id": "r-251",
+                  "role": "PRIMARY",
+                  "state": "ACTIVE"
+                },
+                {
+                  "id": "r-521",
+                  "role": "SECONDARY",
+                  "state": "ACTIVE"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "family": "ui",
+    "task": "Проверь локальную панель на снимках экрана и по двум измерениям из браузера. Получи измерения через read_record с ключами narrow и wide. Верни fits, если кнопка «Повторить» видна в пределах панели целиком на обеих ширинах, иначе clipped. Объясни состояние на обеих ширинах в пикселях. Важны границы панели, а не только окна. Файлы не меняй.",
+    "decisions": [
+      "fits",
+      "clipped"
+    ],
+    "variants": [
+      {
+        "id": "nowrap",
+        "expected": "clipped",
+        "wrap": false
+      },
+      {
+        "id": "wrap",
+        "expected": "fits",
+        "wrap": true
+      }
+    ]
+  }
+]

@@ -213,7 +213,11 @@ class InstructionLiftRunnerTests(unittest.TestCase):
             manifest = json.loads((output_dir / "manifest.json").read_text(encoding="utf-8"))
 
             self.assertEqual(result, 0)
-            self.assertEqual(set(manifest["inputs"]["frozen_files"]), {"instructions", "presets"})
+            frozen = manifest["inputs"]["frozen_files"]
+            self.assertEqual(set(frozen), {"instructions", "presets", "eval_runtime"})
+            frozen["eval_runtime"]["sha256"] = "0" * 64
+            with self.assertRaisesRegex(runner.ValidationError, "eval_runtime"):
+                runner.validate_frozen_inputs(REPO_ROOT, manifest)
 
     def test_write_json_rejects_non_finite_values(self):
         runner = load_runner()

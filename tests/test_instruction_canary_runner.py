@@ -1379,6 +1379,9 @@ class InstructionCanaryRunnerTests(unittest.TestCase):
                 self.assertRegex(manifest["inputs"][key], r"^[0-9a-f]{64}$")
             self.assertEqual(manifest["progress"]["model_calls"], 0)
             self.assertEqual(manifest["fixture_health"]["samples"], 35)
+            manifest["inputs"]["eval_runtime"]["sha256"] = "0" * 64
+            with self.assertRaisesRegex(runner.ValidationError, "eval_runtime"):
+                runner.validate_frozen_inputs(REPO_ROOT, manifest)
 
     def test_validate_command_checks_catalog_schema_and_previous_bundle(self):
         runner = load_runner()

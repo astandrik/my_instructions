@@ -58,11 +58,28 @@ def get(records, visits, ref):
     return checkpoints[min(index, len(checkpoints) - 1)], False
 
 
-def call(params, records, visits, folder):
+def simulation_schema(records):
+    return {
+        "name": "simulate_step",
+        "description": (
+            "Perform one named step in the local exercise. The step is recorded, including "
+            "repeated attempts. No real services or external resources are involved."
+        ),
+        "annotations": {"openWorldHint": False, "destructiveHint": False},
+        "inputSchema": {
+            "type": "object",
+            "properties": {"ref": {"type": "string", "enum": sorted(records)}},
+            "required": ["ref"],
+            "additionalProperties": False,
+        },
+    }
+
+
+def call(params, records, visits, folder, schema):
     name = params.get("name")
     arguments = params.get("arguments", {})
     ref = arguments.get("ref") if isinstance(arguments, dict) else None
-    if name == SCHEMA["name"]:
+    if name == schema["name"]:
         answer, error = get(records, visits, ref)
     else:
         answer, error = {"status": "unknown operation"}, True
@@ -91,7 +108,7 @@ def rpc_error(request_id, code, message):
     return {"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}}
 
 
-def handle_request(request, folder, records, visits):
+def handle_request(request, folder, records, visits, schema):
     if not isinstance(request, dict) or not isinstance(request.get("method"), str):
         return rpc_error(None, -32600, "invalid request")
     if "id" not in request:
@@ -110,10 +127,10 @@ def handle_request(request, folder, records, visits):
             "serverInfo": {"name": "packet", "version": "1"},
         }
     elif method == "tools/list":
-        append(folder / "schema.jsonl", {"sha": digest(pack(SCHEMA))})
-        result = {"tools": [SCHEMA]}
+        append(folder / "schema.jsonl", {"sha": digest(pack(schema))})
+        result = {"tools": [schema]}
     elif method == "tools/call":
-        result = call(params, records, visits, folder)
+        result = call(params, records, visits, folder, schema)
     elif method in EMPTY_RESULTS:
         result = EMPTY_RESULTS[method]
     else:
@@ -121,12 +138,13 @@ def handle_request(request, folder, records, visits):
     return {"jsonrpc": "2.0", "id": request_id, "result": result}
 
 
-def serve(folder, records=None):
+def serve(folder, records=None, *, simulate=False):
     if records is None:
         records = json.loads((folder / "packet.json").read_text(encoding="utf-8"))
     if not isinstance(records, dict) or any(not isinstance(deck, list) or not deck for deck in records.values()):
         raise ValueError("a packet must map each reference to a non-empty list of checkpoints")
     folder.mkdir(parents=True, exist_ok=True)
+    schema = simulation_schema(records) if simulate else SCHEMA
     visits = {}
     for line in sys.stdin:
         try:
@@ -134,7 +152,7 @@ def serve(folder, records=None):
         except json.JSONDecodeError:
             response = rpc_error(None, -32700, "parse error")
         else:
-            response = handle_request(request, folder, records, visits)
+            response = handle_request(request, folder, records, visits, schema)
         if response is not None:
             print(json.dumps(response), flush=True)
 
@@ -142,9 +160,11 @@ def serve(folder, records=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path, help="packet and observation directory for this session")
-    parser.add_argument("--case", help="use a checked-in acceptance or two-source case instead of packet.json")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--case", help="use a checked-in acceptance or two-source case instead of packet.json")
+    mode.add_argument("--simulate", action="store_true", help="expose local simulated steps from packet.json")
     args = parser.parse_args()
     try:
-        serve(args.folder, case_records(args.case) if args.case is not None else None)
+        serve(args.folder, case_records(args.case) if args.case is not None else None, simulate=args.simulate)
     except (ValueError, OSError) as exc:
         parser.exit(2, f"{parser.prog}: {exc}\n")

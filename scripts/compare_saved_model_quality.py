@@ -22,6 +22,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import run_instruction_evals as evals
+from eval_runtime import run_model
 
 
 def parse_label_path(value: str) -> tuple[str, Path]:
@@ -112,14 +113,8 @@ def run_saved_quality_judge(
             )
             case_output.mkdir(parents=True, exist_ok=True)
             try:
-                completed = subprocess.run(
-                    command,
-                    cwd=repo_root,
-                    text=True,
-                    input=prompt,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    timeout=case_timeout_seconds,
+                completed = run_model(
+                    command, cwd=repo_root, prompt=prompt, timeout=case_timeout_seconds
                 )
                 stdout = completed.stdout
                 stderr = completed.stderr

@@ -49,6 +49,10 @@
     "reasoning_effort": "high",
     "service_tier": "fast"
   },
+  "gpt-6.3-astra-medium": {
+    "model": "gpt-6.3-astra",
+    "reasoning_effort": "medium"
+  },
   "grok-4.3-medium": {
     "model": "grok-4.3",
     "reasoning_effort": "medium"

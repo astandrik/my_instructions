@@ -19,6 +19,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from eval_runtime import run_model
+
 
 DEFAULT_CASES = Path("evals/instruction-lift-cases.jsonl")
 DEFAULT_PRESETS = Path("evals/model-presets.json")
@@ -790,6 +794,10 @@ def command_plan(args: argparse.Namespace) -> int:
             "frozen_files": {
                 "instructions": {"path": str(INSTRUCTION_PATH), "sha256": file_sha256(repo_root / INSTRUCTION_PATH)},
                 "presets": {"path": str(presets_path.relative_to(repo_root)), "sha256": file_sha256(presets_path)},
+                "eval_runtime": {
+                    "path": "scripts/eval_runtime.py",
+                    "sha256": file_sha256(repo_root / "scripts/eval_runtime.py"),
+                },
             },
             "holdout_cases": {"path": str(cases_path.relative_to(repo_root)), "sha256": file_sha256(cases_path)},
             "response_schema": {"path": str(schema_path.relative_to(repo_root)), "sha256": file_sha256(schema_path)},
@@ -866,14 +874,8 @@ def run_attempt(
         )
         timed_out = False
         try:
-            completed = subprocess.run(
-                command,
-                cwd=repo_root,
-                text=True,
-                input=prompt,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                timeout=manifest["runtime"]["timeout_seconds"],
+            completed = run_model(
+                command, cwd=repo_root, prompt=prompt, timeout=manifest["runtime"]["timeout_seconds"]
             )
             returncode = completed.returncode
             stdout = completed.stdout

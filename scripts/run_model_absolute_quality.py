@@ -17,6 +17,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import run_instruction_evals as evals
+from eval_runtime import run_model
 
 
 DEFAULT_MANIFEST = Path("evals/model-quality-matrix.json")
@@ -559,14 +560,8 @@ def run_model_job(plan: AbsolutePlan, job: ModelJob, agent_command: str) -> None
                 workspace=workspace,
             )
             try:
-                completed = subprocess.run(
-                    command,
-                    cwd=plan.repo_root,
-                    text=True,
-                    input=prompt,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    timeout=plan.timeout_seconds,
+                completed = run_model(
+                    command, cwd=plan.repo_root, prompt=prompt, timeout=plan.timeout_seconds
                 )
             except subprocess.TimeoutExpired as exc:
                 raise MatrixError(
