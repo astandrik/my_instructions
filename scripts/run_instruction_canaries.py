@@ -18,6 +18,10 @@ from collections import defaultdict
 from typing import Any, Callable
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from eval_runtime import run_model
+
 
 OLD_COMPLETION_RULE = "- Work to completion when the task is clear: inspect, implement, verify, and report."
 CANDIDATE_COMPLETION_RULE = (
@@ -1397,7 +1401,7 @@ def build_parser() -> argparse.ArgumentParser:
     plan.add_argument("--previous-ref", default=DEFAULT_PREVIOUS_REF)
     plan.add_argument("--presets", default=str(DEFAULT_PRESETS))
     plan.add_argument("--preset", default=DEFAULT_PRESET)
-    plan.add_argument("--agent-command", default="/Applications/ChatGPT.app/Contents/Resources/codex -a never exec")
+    plan.add_argument("--agent-command", default="/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex -a never exec")
     plan.add_argument("--jobs", type=positive_int, default=1)
     plan.add_argument("--case-timeout-seconds", type=positive_int, default=900)
     plan.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR))
@@ -1858,6 +1862,10 @@ def command_plan(args: argparse.Namespace) -> int:
                 "path": str(Path(__file__).resolve().relative_to(repo_root)),
                 "sha256": file_sha256(Path(__file__).resolve()),
             },
+            "eval_runtime": {
+                "path": "scripts/eval_runtime.py",
+                "sha256": file_sha256(repo_root / "scripts/eval_runtime.py"),
+            },
             "core_instructions": {"path": str(INSTRUCTION_PATH), "sha256": file_sha256(repo_root / INSTRUCTION_PATH)},
             "fixture_set_sha256": fixture_set_sha256(repo_root, cases),
             "prompt_template_sha256": sha256_text(build_neutral_prompt("{INSTRUCTIONS}", "{USER_TASK}")),
@@ -1940,14 +1948,8 @@ def build_round_executor(
                 )
                 timed_out = False
                 try:
-                    completed = subprocess.run(
-                        command,
-                        cwd=repo_root,
-                        text=True,
-                        input=prompt,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.PIPE,
-                        timeout=manifest["runtime"]["timeout_seconds"],
+                    completed = run_model(
+                        command, cwd=repo_root, prompt=prompt, timeout=manifest["runtime"]["timeout_seconds"]
                     )
                     returncode = completed.returncode
                     stdout = completed.stdout
@@ -2023,7 +2025,7 @@ def verify_artifact_hash(path: Path, expected_sha256: str, label: str) -> None:
 def validate_frozen_inputs(repo_root: Path, manifest: dict[str, Any]) -> list[dict[str, Any]]:
     validate_manifest_integrity(manifest)
     inputs = manifest["inputs"]
-    for label in ["cases", "schema", "presets", "runner", "core_instructions"]:
+    for label in ["cases", "schema", "presets", "runner", "core_instructions", "eval_runtime"]:
         record = inputs[label]
         path = repo_root / record["path"]
         if file_sha256(path) != record["sha256"]:
