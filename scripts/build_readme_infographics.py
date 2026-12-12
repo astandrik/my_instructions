@@ -13,6 +13,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from infographic_svg import circle, esc, line, rect, svg_start, text, write_svg
+import astra_figures
 import section4_figures
 
 
@@ -1604,6 +1605,7 @@ def build_all(repo_root: Path, output_dir: Path, social_image: Path = DEFAULT_SO
     render_coverage_watchlist(repo_root, output_dir)
     render_social_card_png(repo_root, social_image)
     section4_figures.build(repo_root, output_dir / section4_figures.DIRECTORY)
+    astra_figures.build(repo_root, output_dir / astra_figures.DIRECTORY)
 
 
 def compare_svg_dirs(expected_dir: Path, output_dir: Path) -> list[str]:
@@ -1643,6 +1645,7 @@ def check_all(repo_root: Path, output_dir: Path, social_image: Path = DEFAULT_SO
         problems = compare_svg_dirs(expected_dir, output_dir)
         problems.extend(compare_file(expected_social, social_image))
         problems.extend(compare_section4(expected_dir / section4_figures.DIRECTORY, output_dir / section4_figures.DIRECTORY))
+        problems.extend(compare_svg_dirs(expected_dir / astra_figures.DIRECTORY, output_dir / astra_figures.DIRECTORY))
         return problems
 
 
@@ -1650,7 +1653,9 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR), help="Directory for generated README SVGs.")
     parser.add_argument("--social-image", default=str(DEFAULT_SOCIAL_IMAGE), help="Generated social-card PNG path.")
-    parser.add_argument("--section4-only", action="store_true", help="Build only the November GPT-6.2 figures from evals/RESULTS.md.")
+    subset = parser.add_mutually_exclusive_group()
+    subset.add_argument("--section4-only", action="store_true", help="Build only the November GPT-6.2 figures from evals/RESULTS.md.")
+    subset.add_argument("--astra-only", action="store_true", help="Build only the GPT-6.3 comparison from evals/RESULTS.md.")
     parser.add_argument("--check", action="store_true", help="Verify generated README SVGs and social PNG are fresh without updating them.")
     return parser.parse_args()
 
@@ -1660,20 +1665,22 @@ def main() -> int:
     repo_root = Path.cwd()
     output_dir = Path(args.output_dir)
     social_image = Path(args.social_image)
-    if args.section4_only:
-        figures = output_dir / section4_figures.DIRECTORY
+    if args.section4_only or args.astra_only:
+        renderer = astra_figures if args.astra_only else section4_figures
+        compare = compare_svg_dirs if args.astra_only else compare_section4
+        figures = output_dir / renderer.DIRECTORY
         if args.check:
-            with tempfile.TemporaryDirectory(prefix="section4-figures-check-") as tmp:
+            with tempfile.TemporaryDirectory(prefix="figures-check-") as tmp:
                 expected = Path(tmp)
-                section4_figures.build(repo_root, expected)
-                problems = compare_section4(expected, figures)
+                renderer.build(repo_root, expected)
+                problems = compare(expected, figures)
             if problems:
                 print("\n".join(problems), file=sys.stderr)
                 return 1
-            print(f"GPT-6.2 figures fresh: {figures}")
+            print(f"Figures fresh: {figures}")
         else:
-            section4_figures.build(repo_root, figures)
-            print(f"Wrote GPT-6.2 figures to {figures}")
+            renderer.build(repo_root, figures)
+            print(f"Wrote figures to {figures}")
         return 0
     if args.check:
         problems = check_all(repo_root, output_dir, social_image)

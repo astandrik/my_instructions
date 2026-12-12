@@ -476,8 +476,10 @@ class BuildReadmeInfographicsTests(unittest.TestCase):
                 mock.patch.object(module, "render_social_card_png", side_effect=png_writer)
             )
             study_renderer = stack.enter_context(mock.patch.object(module.section4_figures, "build"))
+            astra_renderer = stack.enter_context(mock.patch.object(module.astra_figures, "build"))
 
             module.build_all(root, output_dir, social_image)
+            astra_renderer.assert_called_once_with(root, output_dir / module.astra_figures.DIRECTORY)
             study_renderer.assert_called_once_with(root, output_dir / module.section4_figures.DIRECTORY)
             actual = {path.name for path in output_dir.glob("*.svg")}
 
@@ -536,6 +538,7 @@ class BuildReadmeInfographicsTests(unittest.TestCase):
                 mock.patch.object(module, "render_social_card_png", side_effect=png_writer)
             )
             stack.enter_context(mock.patch.object(module.section4_figures, "build"))
+            stack.enter_context(mock.patch.object(module.astra_figures, "build"))
 
             module.build_all(root, output_dir, social_image)
 

@@ -14,6 +14,22 @@ The current bundle is [Custom Instructions v4.15](CRITICAL_INSTRUCTIONS.md).
 - `scripts/build_readme_infographics.py`: generates and checks the published
   evaluation figures.
 
+## GPT-6.3 Astra
+
+We retained v4.15. An independent GPT-5.6 Sol review accepted 46 of 48
+comparable answers with v4.15 in both orders. The §10 edit and shorter
+bundle tied it. With an empty user bundle, 31 passed in both orders and
+four changed verdict when the order was reversed.
+
+![Independent review of 48 Astra decisions per bundle. Sol accepted 31 with empty instructions and 46 with each of the other three bundles. Four empty-bundle answers had order-sensitive verdicts.](docs/assets/readme/astra-63/decisions.svg)
+
+All four bundles passed the 12 action tasks. The full and shortened versions
+also passed [ten local workflow checks](evals/RESULTS.md#local-workflow-transfer)
+each. Shortening the bundle saved tokens on decisions, but that saving did
+not hold for repeated searches.
+See the [scores and limitations](evals/RESULTS.md#2026-12-12--gpt-63-astra)
+and [replay instructions](evals/README.md#gpt-63-astra-comparison).
+
 ## GPT-6.2 evidence selection and Section 4
 
 ![The stopping rule reduced extra reads from 14 to 10 on Sol and from 10 to 0 on Astra. All 144 main-panel decisions were correct. The separate Section 4 panel shows mixed formal scores.](docs/assets/readme/section4-read-record/overview.png)
@@ -217,6 +233,12 @@ python3 -B scripts/run_instruction_evals.py validate
 git diff --check
 ```
 
+Check just the Astra figure from the tracked results without model access.
+
+```bash
+python3 -B scripts/build_readme_infographics.py --astra-only --check
+```
+
 Check the tracked README figures and PNG cards for freshness:
 
 ```bash
@@ -245,14 +267,17 @@ Regenerate the README SVG and social-card snapshot after refreshing
 python3 -B scripts/build_readme_infographics.py
 ```
 
-Run a local GPT-5.5 pass when model access and cost are acceptable:
+For live runs, first [prepare a separate Codex profile](evals/README.md#isolated-codex-profile).
+This keeps personal instructions out of both the model and judge inputs.
+To run GPT-6.3 Astra on the catalog, choose a fresh output directory.
 
 ```bash
-export CODEX_APP_CLI=/Applications/Codex.app/Contents/Resources/codex
+export CODEX_APP_CLI=/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex
 python3 -B scripts/run_instruction_evals.py run \
   --agent-command "$CODEX_APP_CLI -a never exec" \
   --agent-command-mode current-codex \
-  --preset gpt-5.5-medium \
+  --preset gpt-6.3-astra-medium \
+  --output-dir .eval-results/astra63-catalog \
   --jobs 1 \
   --case-timeout-seconds 900
 ```
@@ -276,8 +301,8 @@ For publication-grade saved-output quality, run both baseline/candidate orders
 and treat a disagreeing semantic verdict as `order_sensitive`; see
 `evals/README.md` for the fixed-judge policy.
 
-Use the Codex Desktop bundled CLI path above instead of an arbitrary `codex`
-wrapper on `PATH`. Keep `-a never` before `exec` for noninteractive harness
+Check the version of the desktop CLI above. A `codex` wrapper on `PATH`
+may be older. Keep `-a never` before `exec` for noninteractive harness
 runs. Agent-backed `run` and `compare` default to `--jobs 4`; use `--jobs 1`
 for benchmark evidence.
 
@@ -291,6 +316,7 @@ for benchmark evidence.
 | [evals/PROMPT_QUALITY_CASES.md](evals/PROMPT_QUALITY_CASES.md) | Per-case quality winners, deltas, confidence, and hard-gate shortcuts for tracked prompt/reference compares. |
 | [evals/CHANGELOG.md](evals/CHANGELOG.md) | Chronological instruction/eval changes with compact metric deltas and conclusions. |
 | [evals/cases.jsonl](evals/cases.jsonl) | Canonical eval cases and deterministic checks. |
+| [evals/action-pairs.json](evals/action-pairs.json) | Six pairs of tasks with observable decisions and simulated operations. |
 | [evals/model-presets.json](evals/model-presets.json) | Model preset names used by the harness. |
 | [docs/assets/readme/](docs/assets/readme/) | Generated SVG infographics for the root README evidence snapshot. |
 | [docs/assets/social/](docs/assets/social/) | Generated social-card PNGs for public metric snapshots. |

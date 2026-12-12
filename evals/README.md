@@ -75,6 +75,23 @@ python3 scripts/run_instruction_evals.py validate
 git diff --check
 ```
 
+The action checks distinguish an explicit decision to make no calls, a
+failed setup that warrants repeating the same check, and a requested
+repository search. The answer must identify the file and section. Successful
+search output must contain the file name and either the heading or the
+relevant guidance. A promise to search or an echoed command does not
+establish that result. A recorded tool attempt overrides
+an assertion of abstention. The English action-list checks cover specific
+contradictions and paraphrases. They cannot establish semantic correctness
+for every reply.
+
+The grader can supply a synthetic event list next to a response in a
+`deterministic_fixtures` example. The model never receives this evidence.
+Saved summaries preserve observed tool kinds and a search match bound to
+the requested evidence terms.
+Older summaries without tool evidence cannot establish a successful
+lookup. Keep diagnostic regrades separate from frozen scores.
+
 When README SVGs are part of the change, check generated-artifact freshness:
 
 ```bash
@@ -133,7 +150,7 @@ provenance. `plan` probes the CLI version but does not call a model:
 
 ```bash
 python3 -B scripts/run_instruction_lift.py plan \
-  --agent-command "/Applications/ChatGPT.app/Contents/Resources/codex -a never exec" \
+  --agent-command "/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex -a never exec" \
   --preset gpt-5.6-sol-medium \
   --jobs 1 \
   --case-timeout-seconds 900
@@ -333,6 +350,150 @@ repeat its last checkpoint once the list is exhausted. Tool discovery appends
 the advertised schema hash to `schema.jsonl`. Calls append their observed
 value, error flag, and argument and result hashes to `observations.jsonl`.
 
+## Isolated Codex profile
+
+The CLI still reads global `AGENTS.md`, `AGENTS.override.md` and user skills
+with `--ignore-user-config`. Each model and judge gets a fresh temporary
+`HOME` and, by default, a fresh `CODEX_HOME`. This keeps `~/.agents/skills`
+and the caller's login files out of the default profile.
+For ChatGPT sign-in, set `CODEX_EVAL_HOME` to an absolute, dedicated directory
+outside the checkout. The runner rejects either global instruction file and
+any entry under `skills/` other than the CLI's bundled `.system` directory.
+Use a private directory with no other customizations.
+Project guidance inside a test workspace remains available.
+
+The macOS desktop CLI used for the December comparison is shown below.
+Adjust the path for other installations. For an existing isolated login,
+the version and status checks are sufficient.
+
+```bash
+export CODEX_APP_CLI=/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex
+export CODEX_EVAL_HOME="$HOME/.codex-instruction-evals"
+mkdir -p -m 700 "$CODEX_EVAL_HOME"
+"$CODEX_APP_CLI" --version
+CODEX_HOME="$CODEX_EVAL_HOME" "$CODEX_APP_CLI" login status
+```
+
+For an initial sign-in, use
+`CODEX_HOME="$CODEX_EVAL_HOME" "$CODEX_APP_CLI" login --device-auth`.
+Keep credentials and model output out of source control. The isolation here
+covers the Codex profile. It does not sandbox arbitrary agent commands or
+strip the environment variables used by API adapters.
+
+## GPT-6.3 Astra comparison
+
+The [comparison runner](../scripts/run_instruction_panel.py) takes four
+conditions from the v4.15 release at `74e5ffd`. It verifies the source hash
+before constructing the text. The checkout needs that commit. It never
+replaces the working instructions.
+
+| Condition | Instructions |
+|---|---|
+| A | Empty user bundle, retaining Codex's built-in instructions |
+| B | v4.15 unchanged |
+| C | B with only the final tool-use rule in section 10 replaced |
+| D | B without the appendix trigger list, seven duplicate rules or the source list |
+
+Each task runs once per condition. Four successive tasks use ABDC, BCAD,
+CDBA and DACB to vary position and preceding condition. Jobs run sequentially
+on the standard tier. The plan records the CLI version, source hashes and
+order. The two suites use different delivery paths and have separate scores.
+
+- **catalog** runs the 50 decision tasks (200 sessions) with the instruction
+  block in the prompt. Two tasks look up guidance in the supplied file. Report
+  the remaining 48 separately, since A has no file contents to retrieve.
+  The appendix question also depends on the bundle. Check the effect of
+  omitting it in a separate 47-task sensitivity analysis.
+- **actions** runs [six pairs](action-pairs.json) (48 sessions). Each new
+  workspace receives the selected `AGENTS.md`. A local MCP server exposes
+  only the steps and simulated responses for one case. There is no live
+  publication, account change or connection to a business service. The
+  grader checks step order, counts, forbidden actions, the decision and the
+  exact set of receipts. Inspect the explanation separately. The steering
+  cases provide an existing task and a follow-up together in a single turn.
+  They do not measure interruption of a running turn.
+
+After [setting up the isolated profile](#isolated-codex-profile), write both
+plans without calling a model.
+
+```bash
+python3 -B scripts/run_instruction_panel.py catalog --output-dir .eval-results/astra63/catalog
+python3 -B scripts/run_instruction_panel.py actions --output-dir .eval-results/astra63/actions
+```
+
+Append `--run` to an individual command to execute its plan. Use a fresh
+output directory when any frozen input changes. An interrupted cell requires
+inspection before retrying. Completed cells keep their inputs, attempt
+records, answers and usage under the ignored output directory. Input tokens
+include cached input. Output tokens include reasoning. File-read counts are
+recognized shell read operations rather than a count of individual files.
+
+### Independent scoring
+
+The [saved-answer reviewer](../scripts/review_instruction_panel.py)
+expects matching `catalog/` and `actions/` directories from the preceding
+commands. It checks the source, prompt, event and answer hashes. The judge
+receives four anonymous answers to one task, the task contract and bounded
+observations. It does not receive prior scores, the condition mapping, raw
+events, local paths or timings. The text of an answer can still reveal
+parts of its instructions.
+
+```bash
+python3 -B scripts/review_instruction_panel.py .eval-results/astra63 .eval-results/astra63-review
+```
+
+The default writes a plan. Add `--run` for live scoring with GPT-5.6 Sol at
+medium effort on the default tier. The [four control tasks](judge-controls.json)
+run in both orders first. Every positive and negative verdict must match.
+The full comparison takes at most 124 more judge requests. The reviewer
+checks the four replies in one request and again in a separate request
+with their order reversed. No Astra tasks are rerun.
+
+`--reuse DIR` allows reuse of earlier judgments with identical inputs,
+including the order, schema, CLI and model settings. Changed requests get
+fresh judgments. Each row of `summary.json` keeps the two reasons, their
+consensus, observed violations and the final outcome. A confirmed violation
+fails even when both judgments say pass. A split or uncertain decision goes
+to review. The language diagnostics of the older runner cannot veto a
+correct outcome in this workflow.
+
+### Transfer to small local projects
+
+The [local workflow checks](../scripts/run_local_workflows.py) compare B
+and D on [five pairs](workflows/cases.json). They use disposable copies of
+the existing parser and slug examples, a local two-commit review, synthetic
+YDB operation and destination records, and two browser layouts. They do
+not use a real PR, cloud endpoint, or database. The review, repair and CI
+tasks allow writes inside the disposable project so unrequested edits are
+observable. The YDB and layout tasks are read-only.
+
+The optional capture step expects an existing Playwright installation
+resolvable by Node. Use `NODE_PATH` for an external installation and set
+`CHROME_BIN` to an existing Chromium executable if needed. The capture
+uses an offline context, verifies the geometry and saves both screenshots
+and measurements. The plan checks their hashes before a model sees them.
+
+```bash
+node evals/workflows/capture.cjs .eval-results/astra63-browser
+python3 -B scripts/run_local_workflows.py \
+  --capture .eval-results/astra63-browser \
+  --output-dir .eval-results/astra63-workflows
+```
+
+Append `--run` to the Python command for 20 sequential sessions. The runner
+checks the verdict, permitted paths, actual commands, exit codes and ordered
+checks or service reads. Review explanations and generated repairs separately.
+Command matching is conservative and expects the requested checks as
+standalone commands.
+
+The new comparison and local workflow checks can be run without model access.
+
+```bash
+python3 -B -m unittest discover -s tests -p test_panel_review.py
+python3 -B -m unittest discover -s tests -p test_local_workflows.py
+python3 -B scripts/build_readme_infographics.py --astra-only --check
+```
+
 ## Real agent run
 
 Prerequisites:
@@ -357,6 +518,8 @@ python3 scripts/run_instruction_evals.py presets
 
 The checked-in presets currently cover:
 
+- `gpt-6.3-astra-medium` -> `gpt-6.3-astra` with the default service tier
+- `gpt-5.6-terra-high` -> `gpt-5.6-terra`
 - `gpt-5.6-sol-medium` -> `gpt-5.6-sol`
 - `gpt-5.5-{low,medium,high,xhigh}` -> `gpt-5.5`
 - `gpt-5.4-{low,medium,high,xhigh}` -> `gpt-5.4`
@@ -401,33 +564,18 @@ python3 scripts/run_instruction_evals.py run \
   --jobs 1
 ```
 
-### Codex Desktop bundled CLI runbook
+### Desktop CLI model check
 
-For ChatGPT-account model access from Codex Desktop, prefer the app-bundled CLI
-explicitly. The `codex` executable found first on `PATH` may be an older
-Homebrew/npm CLI and may use different authentication state.
-
-```bash
-export CODEX_APP_CLI=/Applications/Codex.app/Contents/Resources/codex
-"$CODEX_APP_CLI" --version
-"$CODEX_APP_CLI" login --device-auth
-```
-
-Keep the device-auth process running until it prints `Successfully logged in`.
-If the process is interrupted before browser confirmation finishes, the login
-state is not saved.
-
-Use a real one-line `exec` probe as the final readiness check:
+After [setting up the isolated profile](#isolated-codex-profile), use a small
+live request to verify access. The expected response is `ok`.
 
 ```bash
-"$CODEX_APP_CLI" -a never exec \
+CODEX_HOME="$CODEX_EVAL_HOME" "$CODEX_APP_CLI" -a never exec \
   -c 'mcp_servers={}' \
   -c 'model_reasoning_effort="medium"' \
-  -c 'service_tier="fast"' \
-  --model gpt-5.5 \
-  --skip-git-repo-check \
-  --output-last-message scratch/gpt55-probe-last-message.txt \
-  'Return exactly: ok'
+  --model gpt-6.3-astra --ephemeral --disable plugins \
+  --ignore-user-config --skip-git-repo-check --sandbox read-only \
+  'Do not call tools. Return exactly: ok'
 ```
 
 Run all current cases against the live model:
@@ -436,15 +584,16 @@ Run all current cases against the live model:
 python3 -B scripts/run_instruction_evals.py run \
   --agent-command "$CODEX_APP_CLI -a never exec" \
   --agent-command-mode current-codex \
-  --preset gpt-5.5-medium \
+  --preset gpt-6.3-astra-medium \
   --jobs 1 \
   --case-timeout-seconds 900 \
-  --output-dir .eval-results/gpt55-medium-full
+  --output-dir .eval-results/astra63-catalog
 ```
 
 `-a never` must appear before `exec`; it is a global Codex CLI option. The
-`gpt-5.5-medium` preset selects `gpt-5.5`, `model_reasoning_effort="medium"`,
-and `service_tier="fast"`.
+`gpt-6.3-astra-medium` preset leaves the service tier unset. Overriding only
+`--model` inherits the tier of the selected preset, including Fast on the
+legacy default.
 
 Use `--jobs 1` for benchmark or gated evidence. `--jobs 4` is useful for
 exploratory runs, but concurrent real-model processes can create runtime noise
@@ -501,7 +650,7 @@ the Desktop-bundled CLI, the local cache is the most reliable quick check:
 ```bash
 jq -r '
   .models[]
-  | select(.slug == "gpt-5.6-sol" or .slug == "gpt-5.5" or .slug == "gpt-5.4" or .slug == "gpt-5.3-codex-spark")
+  | select(.slug == "gpt-6.3-astra" or .slug == "gpt-5.6-sol" or .slug == "gpt-5.5" or .slug == "gpt-5.4" or .slug == "gpt-5.3-codex-spark")
   | [
       .slug,
       ([.supported_reasoning_levels[].effort] | join(",")),

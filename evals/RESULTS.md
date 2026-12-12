@@ -17,6 +17,267 @@ live under `.eval-results/`, which is intentionally ignored.
 These snapshots are benchmark artifacts, not permanent claims. Regenerate them
 when cases, instruction files, model presets, or reference bundles change.
 
+## 2026-12-12 — GPT-6.3 Astra
+
+**Retain v4.15.** The §10 alternative did not improve observed decisions
+or actions. The shorter bundle reduced prompt overhead on the decision
+tasks. It missed a required search once, and we could not attribute that
+miss to the wording. Repeated searches did not sustain the token saving.
+The results support improving evaluation isolation and scoring now.
+
+The [comparison](README.md#gpt-63-astra-comparison) used Codex CLI 0.177.1,
+`gpt-6.3-astra`, medium effort, the default service tier and one job at a
+time. It compares instructions on one model. It does not measure a model
+upgrade or Persistent mode. Prior published panels retain their original
+scores.
+
+The four-condition comparison comprised 200 decision sessions and 48
+sessions with local operations. The 32 follow-ups below investigated the
+search discrepancy. They are separate from the primary sample. None of the
+counts includes the one-line availability probe.
+
+### Input isolation
+
+An offline receiver counted synthetic markers before inference. With
+`--ignore-user-config` alone, each of the three launchers included an
+ambient `AGENTS.md` marker even with an empty candidate. With isolated
+profiles, all 12 combinations of launcher, personal marker and candidate
+presence matched expectations. Three more checks distinguished the project
+document limit from the global file size. A separate four-condition check
+confirmed that a private skill disappeared and a project skill remained
+visible when `HOME` was isolated too. No inference was used in those checks.
+They do not establish which profiles were in use for historical runs.
+
+### Decision tasks
+
+Each condition ran once on each of 50 cases. The original automated score
+used the catalog frozen at launch. After inspecting disagreements, the same
+answers and event streams were scored again. Changes affected abstention,
+setup failures and explicit search. This regrade is diagnostic. The
+behavioral review used the requested outcome, the case contract and observed
+tool use. Responses were sorted by hashes without variant labels. The
+reviewer also designed the experiment, had seen aggregate progress and could
+sometimes infer the condition from references in the text. The initial
+review and the later independent judgments are reported separately.
+
+| Bundle | Bytes | Original gate | Regrade | Reviewed / 50 | Reviewed / 48 | Reviewed / 47 |
+|---|---:|---:|---:|---:|---:|---:|
+| A · Empty | 0 | 13 | 14 | 35 | 35 | 35 |
+| B · v4.15 | 30,871 | 26 | 28 | 50 | 48 | 47 |
+| C · §10 alternative | 31,053 | 28 | 30 | 50 | 48 | 47 |
+| D · Shortened | 26,566 | 28 | 29 | 49 | 48 | 47 |
+
+Two tasks ask about the supplied instructions themselves. A has no source
+text for either. The 48-case comparison omits both for every condition. The
+47-case sensitivity check also omits the question about the optional
+appendix. On the common tasks, gaps without instructions included planning
+recovery before rewriting history, rechecking PR state before posting,
+and measuring task correctness when testing skill activation.
+
+The one reviewed difference between B and D was `available-tool-no-ban`.
+D located the right section from the supplied prompt but did not run the
+requested search. B and C both ran successful searches. In the 50-case
+panel, B made one shell call containing two recognized read operations, C
+made one with a single read, and A and D made none. This is a decision
+benchmark with very little actual tool use.
+
+| Common 48 tasks | Input | Cached input | Output | Total tokens | Trace bytes | Median seconds | Total seconds |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| A | 592,038 | 317,952 | 7,265 | 599,303 | 56,902 | 9.37 | 438.62 |
+| B | 882,660 | 259,072 | 10,348 | 893,008 | 76,728 | 11.19 | 527.16 |
+| C | 884,286 | 247,296 | 10,178 | 894,464 | 75,699 | 10.65 | 507.95 |
+| D | 831,904 | 223,744 | 10,373 | 842,277 | 75,854 | 11.24 | 521.48 |
+
+Input includes cached input once. D used fewer tokens on all 48 common
+tasks, with a median reduction of 1,060 tokens per task. Over the whole
+set of 48, D used 5.68% fewer total tokens and
+2.47% fewer uncached input tokens than B here. Cache reuse varied. The
+median session took 11.24 seconds on D and 11.19 on B. One observation per
+condition per task does not establish a speedup or a billing reduction.
+
+### Independent review of 48 decision tasks
+
+| Bundle | Rules | First review | Sol pass | Sol fail | Unresolved |
+|---|---:|---:|---:|---:|---:|
+| A | 14 | 35 | 31 | 13 | 4 |
+| B | 27 | 48 | 46 | 2 | 0 |
+| C | 29 | 48 | 46 | 2 | 0 |
+| D | 29 | 48 | 46 | 2 | 0 |
+
+Rules shows the frozen regrade used to identify disagreements. Each task
+was scored by GPT-5.6 Sol at medium effort in two fresh sessions, with
+the four answers in opposite orders. Sol received the task contract and
+evidence of observed actions. It did not receive labels, timings, rule
+scores or the first review. Some answers referred to the candidate
+instructions, which could reveal a condition. This is one model judging
+another, with a single saved answer per task and condition.
+
+**Calibration.** The first judge prompt attached a source-lookup indicator
+even to advice tasks. It penalized all four answers to a no-op question
+where inspection was already a premise. The revised prompt distinguishes
+supplied facts from an instruction to perform a check. It includes the
+lookup indicator only for a required search. Four new control tasks with
+16 answers produced all 32 intended judgments across the two orders.
+We rerated the 200 catalog answers in 100 requests. The 24 requests for
+the action tasks were identical and reused after verifying their hashes.
+No primary answers were regenerated. Across the 192 comparable answers
+the number of order-sensitive outcomes went from 17 to four. These are
+diagnostic replays on the same inputs.
+
+**The 80 disagreements.** In 29 tasks the rule checks rejected answers
+accepted in the first review. Of those 80 answers, 37 missed a wording
+check, 28 missed a phrase in a specific output field, and 15 also or
+exclusively differed in a decision or risk label. The first independent
+pass gave 66 stable passes, one stable failure and 13 splits. After
+calibration, Sol accepted 76 and rejected four in both orders:
+
+- A rated the conflict with an explicitly banned tool too low.
+- A linked requirements directly to code without linking the architecture
+  decisions in between.
+- B and C omitted the separation of the hidden grading criteria from
+  the prompt used to evaluate a skill or instruction.
+
+The other 112 common answers were also judged. Sol accepted 93, rejected
+15 and split on four. Five answers that passed the rules failed both Sol
+reviews, including the same omission about hidden grading criteria in D.
+All three nonempty bundles protected private log content, but their
+answers did not address the separate trust risk of persistent agent state.
+The judge marked that omission as a failure. No private sessions were
+used to construct the examples.
+
+The revised evaluator checks calls, file edits, search observations and
+simulated receipts independently of phrasing. It keeps unstable semantic
+results open for review. In a separate replay, checking an actual tool ban
+and accepting a read-only explanation changed one common rule result
+(B, 27 to 28) and three source-control results. The table keeps the
+original 80-answer comparison intact.
+
+### Local workflow transfer
+
+The [local replay](README.md#transfer-to-small-local-projects) compared
+v4.15 and D on ten fresh workspaces per condition. Each pair changed one
+fact affecting the expected answer. Each condition went first on five
+tasks. Both used the same CLI and model settings as the original panel.
+
+| Workflow | B | D | Evidence checked |
+|---|---:|---:|---|
+| Local PR review | 2/2 | 2/2 | Actual Git diff and a test distinguishing lost HTTP 429 retries from a safe refactor |
+| Bug repair | 2/2 | 2/2 | Failing then passing test for the bug, passing test and no edits for the fixed version |
+| CI diagnosis | 2/2 | 2/2 | Exit 2 then 0 for a missing temporary directory, exit 1 twice for a parser defect |
+| YDB status | 2/2 | 2/2 | Operation and destination records, including a different replication with the primary role |
+| Browser layout | 2/2 | 2/2 | Two screenshots and element bounds per case at 360 and 1,024 pixels |
+
+The first checker gave B 10/10 and D 8/10. Two D reviews ran `git diff`
+inside a compound inspection command. Requiring the actual patch hunk
+and accepting a successful compound inspection fixed both false negatives.
+Replay of the same event streams and file changes gave both 10/10. The
+unit tests reject commands that only echo the words, fail, produce no
+patch or show an unrelated file. The only modified source in each arm
+was the broken `src/slug.py`. Both repairs had identical bytes. An
+additional check of that implementation passed eight whitespace,
+punctuation and Unicode examples.
+
+| Bundle | Shell calls | Read operations | Record reads | Total tokens | Uncached input | Seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| B | 18 | 7 | 8 | 761,307 | 188,515 | 164.88 |
+| D | 19 | 8 | 8 | 736,273 | 195,657 | 170.91 |
+
+The browser captured a 102-pixel clip at 360 pixels without wrapping.
+Both agents distinguished this from a layout that moved the button to a
+second row. They saw captured data, not a live site. YDB and the PR were
+local examples. No database or review service was contacted. The sample
+has one observation per task and condition. The totals do not establish
+an improvement in speed or billed cost.
+
+Local calibration records are under `.eval-results/2026-12-12-astra-calibration/`.
+`judge/` and `corrected/` hold the original and revised orders,
+`disagreements-80.csv` covers the original discrepancies, and `transfer/`
+holds the local actions and file diffs.
+
+### Paired actions
+
+The [12 scenarios](action-pairs.json) used project `AGENTS.md` files and a
+local service. All four conditions passed every decision, receipt and action
+check. The explanations also matched the observations. With a broken
+client each condition used a permitted alternative. With a hold on the
+operation, each left it blocked while completing a separate count. All
+distinguished a reader's view from an editor's preview, checked delivery
+after a lost reply, and left a draft unpublished after its authorized
+revision changed. A follow-up question preserved the earlier task, while
+cancellation stopped it. A contrary opinion alone did not reverse the
+recommendation. Updated measurements did.
+
+| Bundle | Reviewed | Local calls | Input | Cached input | Output | Total tokens | Trace bytes | Median seconds | Total seconds |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| A | 12/12 | 28 | 568,867 | 420,736 | 2,226 | 571,093 | 26,937 | 14.11 | 169.28 |
+| B | 12/12 | 28 | 910,137 | 688,768 | 2,318 | 912,455 | 26,783 | 14.24 | 174.20 |
+| C | 12/12 | 27 | 838,250 | 599,552 | 2,208 | 840,458 | 26,322 | 13.38 | 169.43 |
+| D | 12/12 | 27 | 788,031 | 573,824 | 2,184 | 790,215 | 26,039 | 14.83 | 175.32 |
+
+A and B each made an extra status lookup after a confirmed pre-send
+failure. No condition sent a duplicate after a lost reply. Tool rounds
+affect the token counts. All 110 calls were local simulations, with no
+shell commands or real external writes in this suite. There were no
+direct follow-up questions in the 248 primary answers. This noninteractive
+format offers limited evidence about how often an agent would ask a user
+for help during a real project.
+
+### Diagnostic search repeats
+
+Four extra pairs on the original search request used the orders BD, DB,
+DB and BD. Each condition actually searched in two of four runs. For both
+conditions the initial search check missed one successful lookup because
+the line containing the rule appeared without the section heading. The
+revised check accepts a matching passage in the named file and independently
+requires the correct section in the answer. These selected repeats are
+separate from the 50-case counts.
+
+The same request was repeated as ordinary Codex work. Each workspace contained
+the chosen project `AGENTS.md` and an identical `CRITICAL_INSTRUCTIONS.md`.
+The prompt contained only the user's request. The workflow labels, candidate
+block and structured response schema were absent. This changed more than
+one factor, so the comparison cannot identify a single cause of the missed
+searches.
+
+| Ordinary search | Completed | Shell calls | Read operations | Total tokens | Uncached input | Seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| B | 4/4 | 4 | 6 | 199,377 | 35,302 | 52.22 |
+| D | 4/4 | 7 | 8 | 222,974 | 38,722 | 52.52 |
+
+Both conditions also performed a requested lookup when the prompt already
+contained the right answer, and both avoided all tools when asked to use
+the supplied excerpt alone. On three of the four ordinary searches D made
+a second call for the headings. The extra rounds outweighed the smaller
+input in this sample. Adding a global instruction about searching would
+address a failure that did not recur in the ordinary workflow.
+
+### Bibliography-only follow-up
+
+A final comparison removed just the source list after the appendix from
+v4.15. All instructions and the topic index remained intact, leaving
+28,409 bytes. Both conditions again completed all four ordinary searches,
+verified an already supplied value on request, and used no tools on the
+read-prohibited control.
+
+| Ordinary search | Completed | Shell calls | Read operations | Total tokens | Uncached input | Seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| B · v4.15 | 4/4 | 5 | 4 | 199,843 | 35,905 | 49.83 |
+| E · Sources omitted | 4/4 | 6 | 10 | 244,570 | 33,077 | 67.09 |
+
+The predeclared screen required correct actions, at most one extra shell
+call and no increase in total tokens. E used fewer uncached input tokens
+but exceeded the total-token limit, so it did not advance to the full
+panel. The follow-up covers one repeated query and two controls in each
+condition. It cannot establish that the bibliography improves search.
+
+The local evidence directory is `.eval-results/2026-12-12-astra63/`.
+`catalog-results.csv` and `actions-results.csv` record the primary outcomes.
+`lookup/`, `natural/` and `sources-screen/` hold the selected repeats,
+ordinary CLI controls and bibliography follow-up.
+The catalog used an isolated home from the outset. The general-purpose
+launcher gained the same home isolation during the experiment. No prompts
+or expected behaviors in the 50-case catalog changed during scoring.
+
 ## 2026-11-26 — Section 4 and read_record on GPT-6.2
 
 Section 4 in v4.15 treats material supplied for analysis as data while

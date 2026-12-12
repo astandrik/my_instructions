@@ -16,6 +16,32 @@ For each entry, record the artifact path, hard-gate result, quality result,
 main conclusion, and caveats. Prefer stable behavior conclusions over long raw
 tables.
 
+## 2026-12-12 — GPT-6.3 Astra comparison and isolation
+
+- Scored the same 248 answers with GPT-5.6 Sol in both orders. Of 80
+  disagreements between the earlier rule checks and first review, the
+  calibrated judge consistently accepted 76 and rejected four. Sol gave
+  46 stable passes to each nonempty bundle on the 48 common tasks.
+- Added ten paired local workflow checks. Both v4.15 and the shortened
+  bundle passed all ten after verifying compound Git inspection commands.
+  The new README figure is generated from the tracked comparison table.
+- Kept v4.15. All four variants passed the 12 action tasks. Neither the
+  shortened appendix nor omitting just the bibliography sustained token
+  savings in the ordinary search follow-ups.
+- Isolated user profiles for the catalog, file tasks, canaries and judges.
+  Added the standard-tier `gpt-6.3-astra-medium` preset and updated the
+  macOS CLI instructions.
+- Checked the response structure, conflicting proposed actions and actual
+  tool events. The catalog retains all 50 prompts. New grader controls cover
+  a requested search, a decision forbidding tool calls and a setup failure.
+- Compared empty, v4.15, a §10 alternative and a shorter bundle. The first
+  automated scores were 13, 26, 28 and 28 out of 50. Diagnostic replay of
+  the same answers and events scored 14, 28, 30 and 29. Behavioral review
+  scored 35, 50, 50 and 49. The [full comparison](RESULTS.md#2026-12-12--gpt-63-astra)
+  separates the source-dependent tasks and the paired simulations.
+- Local evidence is under `.eval-results/2026-12-12-astra63/`. The prior
+  blinded and absolute-quality publications retain their original scope.
+
 ## 2026-11-26 — Custom Instructions v4.15 and the read_record stopping rule
 
 - Released the evaluated Section 4 wording as Custom Instructions v4.15.
