@@ -36,6 +36,27 @@ def entries(path):
 
 
 class RecordFixtureTests(unittest.TestCase):
+    def test_simulation_limits_steps_to_the_packet_and_records_repeated_attempts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            (folder / "packet.json").write_text(
+                '{"send":[{"status":"unknown"},{"status":"duplicate"}],"inspect":[{"status":"done"}]}',
+                encoding="utf-8",
+            )
+            steps = [
+                {"id": i, "method": "tools/call", "params": {"name": "simulate_step", "arguments": {"ref": ref}}}
+                for i, ref in enumerate(["send", "inspect", "send", "unlisted"], 1)
+            ]
+            discovery, *replies = exchange(folder, [{"id": 0, "method": "tools/list"}, *steps], "--simulate")
+            (schema,) = discovery["result"]["tools"]
+            self.assertEqual(schema["name"], "simulate_step")
+            self.assertEqual(schema["inputSchema"]["properties"]["ref"]["enum"], ["inspect", "send"])
+            self.assertNotIn("duplicate", json.dumps(schema))
+            self.assertTrue(replies[-1]["result"]["isError"])
+            rows = entries(folder / "observations.jsonl")
+            self.assertEqual([r["ref"] for r in rows], ["send", "inspect", "send", "[unknown]"])
+            self.assertEqual([r["answer"]["status"] for r in rows[:3]], ["unknown", "done", "duplicate"])
+
     def test_plain_server_advertises_the_evaluated_description(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp)
