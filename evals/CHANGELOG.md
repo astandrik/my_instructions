@@ -5,17 +5,6 @@ useful metric summary. It is not a replacement for `evals/RESULTS.md`: keep
 full benchmark tables and artifact paths there, and use this file for the
 chronological "what changed, what moved, what we learned" view.
 
-Add an entry when:
-
-- `CRITICAL_INSTRUCTIONS.md` version or structure changes;
-- eval cases, deterministic checks, schemas, or reference bundles change;
-- a full or publication-grade comparison materially changes the interpretation
-  of instruction quality.
-
-For each entry, record the artifact path, hard-gate result, quality result,
-main conclusion, and caveats. Prefer stable behavior conclusions over long raw
-tables.
-
 ## 2026-12-12 — GPT-6.3 Astra comparison and isolation
 
 - Scored the same 248 answers with GPT-5.6 Sol in both orders. Of 80
@@ -41,6 +30,19 @@ tables.
   separates the source-dependent tasks and the paired simulations.
 - Local evidence is under `.eval-results/2026-12-12-astra63/`. The prior
   blinded and absolute-quality publications retain their original scope.
+
+## Recording a snapshot
+
+Add an entry when:
+
+- `CRITICAL_INSTRUCTIONS.md` version or structure changes;
+- eval cases, deterministic checks, schemas, or reference bundles change;
+- a full or publication-grade comparison materially changes the interpretation
+  of instruction quality.
+
+For each entry, record the artifact path, hard-gate result, quality result,
+main conclusion, and caveats. Prefer stable behavior conclusions over long raw
+tables.
 
 ## 2026-11-26 — Custom Instructions v4.15 and the read_record stopping rule
 

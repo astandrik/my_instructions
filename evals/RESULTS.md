@@ -4,19 +4,6 @@ This document keeps benchmark snapshots out of the root README while preserving
 the evidence needed to interpret instruction changes. The raw model artifacts
 live under `.eval-results/`, which is intentionally ignored.
 
-## How to Read These Numbers
-
-- Hard gate: deterministic required/forbidden behavior checks in
-  `evals/cases.jsonl`.
-- Quality judge: structured better/worse comparison of saved final responses.
-- Hard-gate shortcuts: if one side passes a deterministic gate and the other
-  fails, the quality report records that directly without asking the judge.
-- Pass/pass quality: cases where both sides passed deterministic checks and an
-  LLM judge compared response quality.
-
-These snapshots are benchmark artifacts, not permanent claims. Regenerate them
-when cases, instruction files, model presets, or reference bundles change.
-
 ## 2026-12-12 — GPT-6.3 Astra
 
 **Retain v4.15.** The §10 alternative did not improve observed decisions
@@ -277,6 +264,19 @@ ordinary CLI controls and bibliography follow-up.
 The catalog used an isolated home from the outset. The general-purpose
 launcher gained the same home isolation during the experiment. No prompts
 or expected behaviors in the 50-case catalog changed during scoring.
+
+## How to Read These Numbers
+
+- Hard gate: deterministic required/forbidden behavior checks in
+  `evals/cases.jsonl`.
+- Quality judge: structured better/worse comparison of saved final responses.
+- Hard-gate shortcuts: if one side passes a deterministic gate and the other
+  fails, the quality report records that directly without asking the judge.
+- Pass/pass quality: cases where both sides passed deterministic checks and an
+  LLM judge compared response quality.
+
+These snapshots are benchmark artifacts, not permanent claims. Regenerate them
+when cases, instruction files, model presets, or reference bundles change.
 
 ## 2026-11-26 — Section 4 and read_record on GPT-6.2
 

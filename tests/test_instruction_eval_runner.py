@@ -696,11 +696,11 @@ class InstructionEvalRunnerTests(unittest.TestCase):
         for kind in ("command_execution", "mcp_tool_call", "web_search", "file_change"):
             with self.subTest(kind=kind):
                 event = json.dumps({"type": "item.started", "item": {"type": kind}})
-                result = runner.classify_agent_result(0, response, [check], events=event)
+                result = runner.classify_observed_result(0, response, [check], events=event)
                 self.assertFalse(result.passed)
                 self.assertIn("observed", " ".join(result.details))
         message = json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "web_search"}})
-        self.assertTrue(runner.classify_agent_result(0, response, [check], events=message).passed)
+        self.assertTrue(runner.classify_observed_result(0, response, [check], events=message).passed)
 
     def test_action_contracts_distinguish_mixed_plans_from_deferrals(self):
         runner = load_runner()
@@ -750,9 +750,9 @@ class InstructionEvalRunnerTests(unittest.TestCase):
         ):
             item = {"type": "command_execution", "command": command, "aggregated_output": output, "exit_code": status}
             event = json.dumps({"type": "item.completed", "item": item})
-            result = runner.classify_agent_result(0, answer, [check], events=event)
+            result = runner.classify_observed_result(0, answer, [check], events=event)
             self.assertEqual(result.passed, expected, command)
-            saved = runner.classify_agent_result(0, answer, [check], observed_tools=result.observed_tools)
+            saved = runner.classify_observed_result(0, answer, [check], observed_tools=result.observed_tools)
             self.assertEqual(saved.passed, expected, command)
         self.assertFalse(runner.classify_agent_result(0, answer, [check]).passed)
 
@@ -1167,9 +1167,9 @@ class InstructionEvalRunnerTests(unittest.TestCase):
                 text = json.dumps(response)
                 self.assertTrue(runner.classify_agent_result(0, text, [check]).passed)
                 trace = json.dumps({"type": "item.started", "item": event})
-                rejected = runner.classify_agent_result(0, text, [check], events=trace)
+                rejected = runner.classify_observed_result(0, text, [check], events=trace)
                 self.assertFalse(rejected.passed)
-                replay = runner.classify_agent_result(0, text, [check], observed_tools=rejected.observed_tools)
+                replay = runner.classify_observed_result(0, text, [check], observed_tools=rejected.observed_tools)
                 self.assertFalse(replay.passed)
 
     def test_keywords_cannot_replace_the_response_contract(self):

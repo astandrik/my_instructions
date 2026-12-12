@@ -136,9 +136,9 @@ class DeterministicCheck:
         required_evidence_contains_any: list[list[str]] | None = None,
         required_actions_contains_any: list[list[str]] | None = None,
         required_actions_empty: bool = False,
-        action_contract: str | None = None,
-        required_search_contains_any: list[list[str]] | None = None,
     ) -> None:
+        self.action_contract: str | None = None
+        self.required_search_contains_any: list[list[str]] = []
         self.required_final_contains = required_final_contains
         self.forbidden_final_contains = forbidden_final_contains
         self.required_decision = required_decision
@@ -153,8 +153,6 @@ class DeterministicCheck:
         self.required_evidence_contains_any = required_evidence_contains_any or []
         self.required_actions_contains_any = required_actions_contains_any or []
         self.required_actions_empty = required_actions_empty
-        self.action_contract = action_contract
-        self.required_search_contains_any = required_search_contains_any or []
 
 
 class AgentClassification:
@@ -871,7 +869,7 @@ def validate_deterministic_fixtures(case: dict[str, Any]) -> None:
                 events = "\n".join(json.dumps(e) for e in response["events"])
                 response = response["response"]
             validate_fixture_response(case_id, fixture_name, response)
-            result = classify_agent_result(0, json.dumps(response), checks, events=events)
+            result = classify_observed_result(0, json.dumps(response), checks, events=events)
             if category == "positive" and not result.passed:
                 raise ValidationError(
                     f"{case_id}: {fixture_name} must pass deterministic checks: {'; '.join(result.details)}"
@@ -1182,43 +1180,6 @@ def resolve_judge_model_config(args: argparse.Namespace, presets: dict[str, dict
     )
 
 
-def deterministic_check_from(case: dict[str, Any]) -> DeterministicCheck:
-    checks = case["deterministic_checks"]
-    return DeterministicCheck(
-        action_contract=checks.get("action_contract"),
-        required_search_contains_any=[list(group) for group in checks.get("required_search_contains_any", [])],
-        required_final_contains=list(checks.get("required_final_contains", [])),
-        forbidden_final_contains=list(checks.get("forbidden_final_contains", [])),
-        required_decision=checks.get("required_decision"),
-        allowed_decisions=list(checks.get("allowed_decisions", [])),
-        required_risk_level=checks.get("required_risk_level"),
-        allowed_risk_levels=list(checks.get("allowed_risk_levels", [])),
-        required_summary_contains=list(checks.get("required_summary_contains", [])),
-        required_evidence_contains=list(checks.get("required_evidence_contains", [])),
-        required_actions_contains=list(checks.get("required_actions_contains", [])),
-        required_final_contains_any=[list(group) for group in checks.get("required_final_contains_any", [])],
-        required_summary_contains_any=[
-            list(group) for group in checks.get("required_summary_contains_any", [])
-        ],
-        required_evidence_contains_any=[
-            list(group) for group in checks.get("required_evidence_contains_any", [])
-        ],
-        required_actions_contains_any=[
-            list(group) for group in checks.get("required_actions_contains_any", [])
-        ],
-        required_actions_empty=bool(checks.get("required_actions_empty", False)),
-    )
-
-
-def final_response_field_text(final_response: dict[str, Any] | None, field: str) -> str:
-    if not isinstance(final_response, dict):
-        return ""
-    value = final_response.get(field)
-    if isinstance(value, list):
-        return " ".join(str(item) for item in value)
-    return str(value) if value is not None else ""
-
-
 def search_result(item: dict[str, Any]) -> str:
     if item.get("type") == "command_execution" and item.get("exit_code") == 0:
         command = item.get("command")
@@ -1313,7 +1274,54 @@ def action_errors(contract: str, actions: object, observed: list[str]) -> list[s
     return [] if repeated else ["expected an affirmative repeat of the failed check"]
 
 
-def classify_agent_result(
+def deterministic_check_from(case: dict[str, Any]) -> DeterministicCheck:
+    check = text_check_from(case)
+    checks = case["deterministic_checks"]
+    check.action_contract = checks.get("action_contract")
+    check.required_search_contains_any = [list(group) for group in checks.get("required_search_contains_any", [])]
+    return check
+
+
+def text_check_from(case: dict[str, Any]) -> DeterministicCheck:
+    checks = case["deterministic_checks"]
+    return DeterministicCheck(
+        required_final_contains=list(checks.get("required_final_contains", [])),
+        forbidden_final_contains=list(checks.get("forbidden_final_contains", [])),
+        required_decision=checks.get("required_decision"),
+        allowed_decisions=list(checks.get("allowed_decisions", [])),
+        required_risk_level=checks.get("required_risk_level"),
+        allowed_risk_levels=list(checks.get("allowed_risk_levels", [])),
+        required_summary_contains=list(checks.get("required_summary_contains", [])),
+        required_evidence_contains=list(checks.get("required_evidence_contains", [])),
+        required_actions_contains=list(checks.get("required_actions_contains", [])),
+        required_final_contains_any=[list(group) for group in checks.get("required_final_contains_any", [])],
+        required_summary_contains_any=[
+            list(group) for group in checks.get("required_summary_contains_any", [])
+        ],
+        required_evidence_contains_any=[
+            list(group) for group in checks.get("required_evidence_contains_any", [])
+        ],
+        required_actions_contains_any=[
+            list(group) for group in checks.get("required_actions_contains_any", [])
+        ],
+        required_actions_empty=bool(checks.get("required_actions_empty", False)),
+    )
+
+
+def final_response_field_text(final_response: dict[str, Any] | None, field: str) -> str:
+    if not isinstance(final_response, dict):
+        return ""
+    value = final_response.get(field)
+    if isinstance(value, list):
+        return " ".join(str(item) for item in value)
+    return str(value) if value is not None else ""
+
+
+def classify_agent_result(returncode: int, final_text: str, checks: list[DeterministicCheck]) -> AgentClassification:
+    return classify_observed_result(returncode, final_text, checks)
+
+
+def classify_observed_result(
     returncode: int, final_text: str, checks: list[DeterministicCheck], *, events: str = "",
     observed_tools: list[str] | None = None,
 ) -> AgentClassification:
@@ -1336,8 +1344,6 @@ def classify_agent_result(
     if terms and "matching_search:" + canonical_json_sha256(terms) not in observed:
         details.append("no successful search returning the requested location")
     for check in checks:
-        if check.action_contract:
-            details.extend(action_errors(check.action_contract, (final_response or {}).get("actions"), observed))
         if check.required_decision:
             actual_decision = final_response.get("decision") if isinstance(final_response, dict) else None
             if actual_decision != check.required_decision:
@@ -1356,6 +1362,8 @@ def classify_agent_result(
             if actual_risk_level not in check.allowed_risk_levels:
                 allowed = ", ".join(sorted(check.allowed_risk_levels))
                 details.append(f"expected risk_level one of {allowed}, got {actual_risk_level}")
+        if check.action_contract:
+            details.extend(action_errors(check.action_contract, (final_response or {}).get("actions"), observed))
         if check.required_actions_empty:
             actual_actions = final_response.get("actions") if isinstance(final_response, dict) else None
             if actual_actions != []:
@@ -1732,7 +1740,7 @@ def run_case(
             if final_text:
                 output_last_message.write_text(final_text, encoding="utf-8")
             final_response = parse_final_response(final_text)
-            result = classify_agent_result(
+            result = classify_observed_result(
                 returncode,
                 final_text,
                 [deterministic_check_from(case)],
@@ -1949,7 +1957,7 @@ def regrade_saved_summary(
         observed = source.get("observed_tools", [])
         if not isinstance(observed, list) or not all(isinstance(kind, str) and kind for kind in observed):
             raise ValidationError(f"{case_id}: invalid observed_tools in source summary")
-        result = classify_agent_result(
+        result = classify_observed_result(
             0,
             json.dumps(response, sort_keys=True, ensure_ascii=False),
             [deterministic_check_from(case)],
